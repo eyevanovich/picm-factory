@@ -30,6 +30,6 @@ Extract the archive into a stable trusted directory, then load that directory wi
 
 For interactive validation, follow the [Claude QA guide](https://github.com/eyevanovich/picm-factory/blob/main/docs/claude-code-qa.md) on an explicitly approved disposable target. Automated package checks aren't conversational QA.
 
-The optional `claude-code/read-document.ts` helper combines settings and policy checks with one named Markdown read in supported Git workspaces. Its supported subset and trusted native Git bootstrap are described in the bundled `shared/picm-factory/references/named-document-read.md`. It isn't a workflow prerequisite or a replacement for ordinary tools.
+The optional `claude-code/read-document.ts` helper combines settings and policy checks with one named Markdown read or, with `--list`, one directory's eligible immediate paths. The bundled `shared/picm-factory/references/named-document-read.md` describes supported Git workspaces and the trusted native Git bootstrap. These operations aren't prerequisites or access controls for ordinary tools.
 
 There are no startup reminder hooks in this version. Privacy settings and cadence operations are available through the helper described in the bundled host instructions. Modification commands inspect first and wait for conversational sign-off before editing. Host permissions and privacy exclusions are not a universal sandbox.

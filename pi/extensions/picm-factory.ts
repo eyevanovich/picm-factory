@@ -16,7 +16,7 @@ import { createMaintenanceConfigStore } from "../../shared/runtime/maintenance-c
 import { createMaintenanceController } from "../../shared/runtime/maintenance-controller.ts";
 import { createMaintenanceReminder } from "./runtime/maintenance-reminder.ts";
 import { evidenceReport } from "../../shared/runtime/evidence-report.ts";
-import { readNamedDocument } from "../../shared/runtime/named-document-read.ts";
+import { listEligiblePaths, readNamedDocument } from "../../shared/runtime/named-document-read.ts";
 
 const commandDescriptions = {
   "picm-new": "Create a workspace; optionally add a workflow description after the command",
@@ -118,6 +118,21 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async execute(_id, params, signal, _onUpdate, ctx) {
       const result = await readNamedDocument(ctx.cwd, params, signal);
+      return { ...response(result), ...(!result.ok ? { isError: true } : {}) };
+    },
+  });
+
+  pi.registerTool({
+    name: "picm_list_eligible_paths",
+    label: "PiCM Eligible Paths",
+    description: "List eligible immediate children of one named directory in a supported Git worktree. Use path '.' for the root. Checks projected settings and Git policy; add conversation restrictions through excludedPaths. No recursion or contents. Results do not authorize later reads. Failures are sanitized.",
+    parameters: Type.Object({
+      path: Type.String({ minLength: 1, maxLength: 1024 }),
+      excludedPaths: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 1024 }), { maxItems: 100 })),
+    }, { additionalProperties: false }),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async execute(_id, params, signal, _onUpdate, ctx) {
+      const result = await listEligiblePaths(ctx.cwd, params, signal);
       return { ...response(result), ...(!result.ok ? { isError: true } : {}) };
     },
   });

@@ -1,4 +1,4 @@
-# Optional named-document reader
+# Optional Git workspace helpers
 
 Use this convenience when you already know one Markdown path. It combines projected settings, applicable policy checks, and a bounded read in one invocation. It doesn't discover files or create workflow state. Don't require it for ordinary work or ask for another approval merely to use it.
 
@@ -16,9 +16,17 @@ Success returns `{ok:true,path,content,bytes}` for that read only. Content is UT
 
 A separate settings call isn't needed for this invocation: the helper obtains projected settings internally. Success isn't admission for any later read or search, including an evidence-report invocation.
 
+## List eligible paths
+
+For discovery in one known directory, use Pi's `picm_list_eligible_paths` or add `--list` after `--root /absolute/workspace` in Claude's `read-document.ts` invocation. Pass `{"path":".","excludedPaths":["private-notes"]}` for the root or a project-relative directory path. Pass applicable session exclusions; the helper can't read the conversation.
+
+Success returns `{ok:true,paths:[...]}` with sorted workspace-relative names of eligible immediate children. It reads projected settings and applicable policy before enumerating the named directory, then filters with native Git and the same privacy rules as the reader. It doesn't descend into child directories or open their content. It skips links, nested repositories, and names it can't safely represent. It returns a sanitized failure without partial names if a check fails or more than 256 entries would need scanning. The JSON result is bounded to 64 KiB.
+
+The Git worktree and configuration restrictions below also apply. Listing additionally refuses a global policy or external configuration that resolves into the workspace. A listing doesn't prepare a later read or authorize another directory. If listing fails, follow the shared failure rules; don't fall back to a raw listing.
+
 ## Supported subset
 
-The workspace must be a canonical absolute root of an ordinary Git worktree with a `.git` directory. This prototype targets macOS/Linux and Git versions providing `git var GIT_CONFIG_SYSTEM` and `GIT_CONFIG_GLOBAL`. The named file must be regular, without symbolic or hard links. No directory inventories or recursive discovery occur.
+The workspace must be a canonical absolute root of an ordinary Git worktree with a `.git` directory. This prototype targets macOS/Linux and Git versions providing `git var GIT_CONFIG_SYSTEM` and `GIT_CONFIG_GLOBAL`. The read operation requires a regular file without symbolic or hard links and doesn't inventory directories. Neither operation discovers paths recursively.
 
 The helper reads exact applicable root/nested `.gitignore` files, `.git/info/exclude`, and the effective configured or default global excludes file, then uses native `git check-ignore --no-index`. Git configuration precedence, ignore negation, and tracked-but-ignored files use Git's semantics. Parent `.gitignore` files above the worktree root don't apply. Confirmed absence of an optional policy is allowed; denied, unresolved, nonregular, or oversized sources fail the invocation. Explicit policy/config-source reads are capped at 256 KiB each and 1 MiB combined.
 

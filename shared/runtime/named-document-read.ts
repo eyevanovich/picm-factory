@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { constants, type Stats } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
+import { lstat, open, opendir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createMaintenanceConfigStore } from "./maintenance-config-store.ts";
 import { normalizePrivacyExcludedPaths, privacyPathMatches } from "./privacy-policy.ts";
@@ -8,29 +8,33 @@ import { codedError, errorCode } from "./errors.ts";
 
 const DOCUMENT_LIMIT = 65536;
 const POLICY_LIMIT = 262144;
+const ENTRY_LIMIT = 256;
 const messages: Record<string, string> = {
-  READ_INVALID_REQUEST: "Provide one project-relative Markdown path and optional additive excludedPaths.",
+  READ_INVALID_REQUEST: "Provide one project-relative path and optional additive excludedPaths.",
   READ_SETTINGS_FAILED: "Projected settings failed. Restore known-good configuration preserving intended exclusions outside the conversation before retrying.",
   READ_UNSUPPORTED_WORKSPACE: "This helper supports an ordinary Git worktree root with a .git directory and no linked or nested repository on the named path.",
   READ_UNSUPPORTED_CONFIGURATION: "Git configuration or additional ignore policies are outside this helper's supported subset.",
   READ_POLICY_FAILED: "An applicable policy source could not be safely read; no document was returned.",
   READ_EXCLUDED: "The named path is excluded; no document was returned.",
-  READ_INVALID_PATH: "Use a regular Markdown file beneath the workspace without metadata paths, symlinks, or hard links.",
+  READ_INVALID_PATH: "Use a supported path beneath the workspace without metadata paths, symlinks, or hard links.",
   READ_TOO_LARGE: "The named document exceeds the 64 KiB read limit.",
   READ_INVALID_UTF8: "The named document must contain valid UTF-8 text.",
   READ_CHANGED: "Document or policy metadata changed during the operation; no document was returned.",
   READ_FAILED: "The named document could not be read; no document was returned.",
-  READ_CANCELLED: "The read was cancelled; no document was returned.",
+  READ_CANCELLED: "The operation was cancelled; no result was returned.",
+  LIST_TOO_LARGE: "The directory exceeds the discovery limit; no paths were returned.",
+  LIST_FAILED: "The directory could not be listed safely; no paths were returned.",
 };
 
-export type NamedDocumentResult = { ok: true; path: string; content: string; bytes: number }
-  | { ok: false; code: string; message: string };
+type WorkspaceFailure = { ok: false; code: string; message: string };
+export type NamedDocumentResult = { ok: true; path: string; content: string; bytes: number } | WorkspaceFailure;
+type EligiblePathsResult = { ok: true; paths: string[] } | WorkspaceFailure;
 
 function fail(code: string): never {
   throw codedError(code, messages[code]);
 }
 
-function request(input: unknown, root: string) {
+function request(input: unknown, root: string, list: boolean) {
   try {
     if (Buffer.byteLength(JSON.stringify(input) ?? "") > 65536) fail("READ_INVALID_REQUEST");
   } catch { fail("READ_INVALID_REQUEST"); }
@@ -39,10 +43,10 @@ function request(input: unknown, root: string) {
   if (Object.keys(row).some((key) => !["path", "excludedPaths"].includes(key))) fail("READ_INVALID_REQUEST");
   const name = row.path;
   if (typeof name !== "string" || !name || name.length > 1024 || /[\\\x00-\x1f\x7f]/.test(name)) fail("READ_INVALID_PATH");
-  const parts = name.split("/");
+  const parts = list && name === "." ? [] : name.split("/");
   if (isAbsolute(name) || parts.length > 32 || parts.some((part) => !part || part === "." || part === "..")
-    || !name.toLowerCase().endsWith(".md")) fail("READ_INVALID_PATH");
-  if (parts.some((part) => [".git", ".picm", ".pi"].includes(part.toLowerCase()))) fail("READ_INVALID_PATH");
+    || (!list && !name.toLowerCase().endsWith(".md"))) fail("READ_INVALID_PATH");
+  if (parts.some(metadata)) fail("READ_INVALID_PATH");
   let exclusions: string[];
   try {
     if (row.excludedPaths !== undefined && (!Array.isArray(row.excludedPaths) || row.excludedPaths.length > 100
@@ -50,6 +54,10 @@ function request(input: unknown, root: string) {
     exclusions = normalizePrivacyExcludedPaths(root, row.excludedPaths ?? []);
   } catch { fail("READ_INVALID_REQUEST"); }
   return { name, parts, exclusions };
+}
+
+function metadata(part: string) {
+  return [".git", ".picm", ".pi"].includes(part.toLowerCase());
 }
 
 function sensitive(parts: string[]) {
@@ -71,7 +79,17 @@ async function optionalStat(path: string) {
   }
 }
 
-export async function readNamedDocument(root: string, input: unknown, signal?: AbortSignal): Promise<NamedDocumentResult> {
+export function readNamedDocument(root: string, input: unknown, signal?: AbortSignal): Promise<NamedDocumentResult> {
+  return workspaceOperation(root, input, false, signal);
+}
+
+export function listEligiblePaths(root: string, input: unknown, signal?: AbortSignal): Promise<EligiblePathsResult> {
+  return workspaceOperation(root, input, true, signal);
+}
+
+function workspaceOperation(root: string, input: unknown, list: false, signal?: AbortSignal): Promise<NamedDocumentResult>;
+function workspaceOperation(root: string, input: unknown, list: true, signal?: AbortSignal): Promise<EligiblePathsResult>;
+async function workspaceOperation(root: string, input: unknown, list: boolean, signal?: AbortSignal): Promise<NamedDocumentResult | EligiblePathsResult> {
   let stage = "READ_FAILED";
   try {
     signal?.throwIfAborted();
@@ -133,11 +151,13 @@ export async function readNamedDocument(root: string, input: unknown, signal?: A
     const settings = await createMaintenanceConfigStore({ cwd: root }).readSettings();
     if (!settings.ok) fail(stage);
     await revalidate();
-    const { name, parts, exclusions } = request(input, root);
-    const stored = settings.privacy?.excludedPaths ?? [];
+    const { name, parts, exclusions } = request(input, root, list);
     const candidate = join(root, name);
     // Case-fold exclusions conservatively so casing aliases can't bypass them.
-    if (sensitive(parts) || [...stored, ...exclusions].some((excluded) => privacyPathMatches(excluded.normalize("NFC").toLowerCase(), name.normalize("NFC").toLowerCase()))) fail("READ_EXCLUDED");
+    const privacy = [...(settings.privacy?.excludedPaths ?? []), ...exclusions].map((path) => path.normalize("NFC").toLowerCase());
+    const excluded = (path: string) => sensitive(path.split("/"))
+      || privacy.some((entry) => privacyPathMatches(entry, path.normalize("NFC").toLowerCase()));
+    if (excluded(name)) fail("READ_EXCLUDED");
 
     stage = "READ_UNSUPPORTED_WORKSPACE";
     if (process.platform === "win32") fail(stage);
@@ -168,8 +188,10 @@ export async function readNamedDocument(root: string, input: unknown, signal?: A
       return new Promise((done, reject) => {
         const child = execFile("git", ["--no-pager", "--no-optional-locks", ...args], {
           cwd: root, env, signal, timeout: 5000, killSignal: "SIGKILL", maxBuffer: 1048576, encoding: "buffer",
-        }, (error, stdout) => {
-          if (error && !(absent && error.code === 1)) { reject(codedError(stage, messages[stage])); return; }
+        }, (error, stdout, stderr) => {
+          if ((list && stderr.length) || (error && !(absent && error.code === 1))) {
+            reject(codedError(stage, messages[stage])); return;
+          }
           try {
             done({ output: new TextDecoder("utf-8", { fatal: true }).decode(stdout), status: error ? 1 : 0 });
           } catch { reject(codedError(stage, messages[stage])); }
@@ -183,6 +205,7 @@ export async function readNamedDocument(root: string, input: unknown, signal?: A
     if (system.length !== 1 || global.length !== 2) fail(stage);
     stage = "READ_POLICY_FAILED";
     let policyBytes = 0;
+    const inWorkspace = (path: string) => privacyPathMatches(root.normalize("NFC").toLowerCase(), path.normalize("NFC").toLowerCase());
     async function policy(path: string, externalSource = false): Promise<void> {
       if (!isAbsolute(path) || /[\x00-\x1f\x7f]/.test(path)) fail("READ_UNSUPPORTED_CONFIGURATION");
       if (resolve(path).normalize("NFC").toLowerCase() === candidate.normalize("NFC").toLowerCase()) fail("READ_UNSUPPORTED_CONFIGURATION");
@@ -192,6 +215,7 @@ export async function readNamedDocument(root: string, input: unknown, signal?: A
           if (parent === dirname(parent)) break;
         }
         const canonical = await realpath(path);
+        if (list && inWorkspace(canonical)) fail("READ_UNSUPPORTED_CONFIGURATION");
         if (sourceResolutions.has(path) && sourceResolutions.get(path) !== canonical) fail("READ_CHANGED");
         sourceResolutions.set(path, canonical);
         if (canonical !== path) return policy(canonical);
@@ -234,14 +258,63 @@ export async function readNamedDocument(root: string, input: unknown, signal?: A
     for (const directory of directories) await policy(join(directory, ".gitignore"));
     await policy(join(root, ".git/info/exclude"));
     if (globalExclude) {
-      const external = !privacyPathMatches(root.normalize("NFC").toLowerCase(), globalExclude.normalize("NFC").toLowerCase());
+      const external = !inWorkspace(globalExclude);
+      if (list && !external) fail("READ_UNSUPPORTED_CONFIGURATION");
       await policy(globalExclude, external);
     }
+    async function checkIgnore(paths: string[]) {
+      if (!paths.length) return new Set<string>();
+      const result = await git(["check-ignore", "--no-index", "--stdin", "-z"], true, `${paths.join("\0")}\0`);
+      if (result.status === 1 && !result.output) return new Set<string>();
+      if (result.status !== 0 || !result.output.endsWith("\0")) fail("READ_POLICY_FAILED");
+      const matches = new Set(result.output.slice(0, -1).split("\0"));
+      if ([...matches].some((path) => !paths.includes(path))) fail("READ_POLICY_FAILED");
+      return matches;
+    }
     await revalidate();
-    const ignored = await git(["check-ignore", "--no-index", "--stdin", "-z"], true, `${name}\0`);
-    if (ignored.status === 0) fail("READ_EXCLUDED");
-    if (ignored.output) fail("READ_POLICY_FAILED");
+    if ((!list || name !== ".") && (await checkIgnore([name])).has(name)) fail("READ_EXCLUDED");
     await revalidate();
+
+    if (list) {
+      const before = await remember(candidate);
+      if (!before?.isDirectory()) fail("READ_INVALID_PATH");
+      if (name !== ".") {
+        if (await remember(join(candidate, ".git"))) fail("READ_UNSUPPORTED_WORKSPACE");
+        for (const basename of [".ignore", ".rgignore"]) {
+          if (await remember(join(candidate, basename))) fail("READ_UNSUPPORTED_CONFIGURATION");
+        }
+        await policy(join(candidate, ".gitignore"));
+      }
+      await revalidate();
+      stage = "LIST_FAILED";
+      const names: string[] = [];
+      let scanned = 0;
+      for await (const entry of await opendir(candidate)) {
+        signal?.throwIfAborted();
+        if (++scanned > ENTRY_LIMIT) fail("LIST_TOO_LARGE");
+        if (!(entry.isDirectory() || entry.isFile()) || metadata(entry.name) || /[\\\x00-\x1f\x7f\uFFFD]/.test(entry.name)) continue;
+        const path = name === "." ? entry.name : `${name}/${entry.name}`;
+        if (path.length <= 1024 && !excluded(path)) names.push(path);
+      }
+      await revalidate();
+      stage = "READ_POLICY_FAILED";
+      const ignored = await checkIgnore(names);
+      stage = "LIST_FAILED";
+      const paths: string[] = [];
+      for (const path of names) {
+        if (ignored.has(path)) continue;
+        const absolute = join(root, path);
+        const info = await remember(absolute);
+        if (!info) fail("READ_CHANGED");
+        if ((info.isFile() && info.nlink === 1) || (info.isDirectory() && !await remember(join(absolute, ".git")))) paths.push(path);
+      }
+      await revalidate();
+      const after = await remember(candidate);
+      if (after?.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) fail("READ_CHANGED");
+      signal?.throwIfAborted();
+      if (Buffer.byteLength(JSON.stringify(paths)) > DOCUMENT_LIMIT - 128) fail("LIST_TOO_LARGE");
+      return { ok: true, paths: paths.sort() };
+    }
 
     stage = "READ_FAILED";
     const info = await remember(candidate);

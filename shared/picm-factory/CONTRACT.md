@@ -14,6 +14,7 @@ Before content reads or searches, obtain projected exclusions rather than dumpin
 
 - **Ordinary tools:** obtain successful host `settings` `status`, then establish path eligibility before workspace content reads/searches.
 - **Named reader:** use the optional [named-document reader](references/named-document-read.md), which performs both checks internally for one named Markdown read.
+- **Eligible listing:** when you need to discover names in a supported Git worktree, prefer the [eligible-path helper](references/named-document-read.md#list-eligible-paths) over a shell listing. It checks settings and policy internally and returns only eligible immediate paths of one directory (`.` for root). Pass applicable session exclusions. The result is not permission to open a path or expand another directory.
 
 For ordinary tools, select eligible paths using root/nested Git ignores, repository/global excludes, persisted `privacy.excludedPaths`, session exclusions, and known sensitive paths. Use bounded, nonrecursive path-only orientation to locate exact policy sources. Before opening candidate content or expanding into a directory's children, successfully read each applicable existing ancestor, root/nested, repository-local, and effective global ignore-policy source using native configuration resolution and precedence. Distinguish confirmed absence from denied, unreadable, or unresolved policy. Stop the affected expansion and ask if a policy read fails, its applicability is uncertain, or safe link resolution can't be established. Metadata checks or a successful inventory/ignore-tool command don't prove that policy was read or applied. Read newly applicable policy before expanding scope and recheck changed sources. Manifests, instructions, source, and tests wait until eligibility is established. Bound output.
 
@@ -29,7 +30,7 @@ Both routes use this settings-failure response. If status fails or is malformed,
 
 Keep secrets, credentials, private keys, regulated/private data, and sensitive client material out of model-visible reads, tool output, consultation payloads, memory, reusable context, examples, reports, and diagnostics. User approval does not override this boundary. If eligibility is uncertain, ask for an already-sanitized, non-sensitive source; sanitizing after disclosure is too late. If protected content appears unexpectedly, stop inspecting it, report the exposure generically without repeating values, and ask how to proceed safely.
 
-Named-reader preparation grants no eligibility for later reads. It's a convenience, not a mandatory step or workflow gate; unsupported cases can use ordinary tools when the existing eligibility rules can still be satisfied. Native Git configuration bootstrap remains trusted internal activity, not prevalidated access.
+Helper preparation grants no eligibility for later reads. These helpers are conveniences, not workflow gates. Unsupported cases can use ordinary tools only when the existing eligibility and output-filtering rules can still be satisfied. A failure is not evidence of an empty directory or empty exclusions. Native Git configuration bootstrap remains trusted internal activity, not prevalidated access.
 
 These are agent-followed boundaries, not a sandbox claim. Ordinary tools may expose additional material; choose their paths and output deliberately.
 
