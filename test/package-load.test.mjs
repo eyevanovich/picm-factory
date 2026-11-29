@@ -35,7 +35,7 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
     "picm-adopt", "picm-help", "picm-maintain", "picm-new", "picm-optimize",
   ]);
   assert.deepEqual([...extension.tools.keys()].sort(), [
-    "picm_decision", "picm_evidence_report", "picm_maintenance_policy", "picm_read_document", "picm_settings",
+    "picm_decision", "picm_evidence_report", "picm_list_eligible_paths", "picm_maintenance_policy", "picm_read_document", "picm_settings",
   ]);
   const prompts = {};
   const installedRoot = realpathSync(packageRoot);

@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
-import { readNamedDocument } from "../shared/runtime/named-document-read.ts";
+import { listEligiblePaths, readNamedDocument } from "../shared/runtime/named-document-read.ts";
 import { namedReadFixture } from "./helpers/named-read-fixture.mjs";
 
 function fixture(t) {
@@ -51,6 +51,62 @@ test("reads one named UTF-8 Markdown file after all applicable policies, without
     assert.ok(opened.includes(join(f.root, path)), path);
   }
   assert.ok(opened.indexOf(join(f.home, ".config/git/ignore")) < candidate);
+});
+
+test("lists only eligible immediate paths without opening candidate contents", async (t) => {
+  const f = fixture(t);
+  f.put("docs/guide.md", "CANDIDATE_MARKER");
+  f.put("docs/.gitignore", "*.scratch\n!keep.scratch\n");
+  f.put("docs/keep.scratch");
+  f.put("docs/nested.scratch");
+  f.put("docs/repo.local");
+  f.put("docs/global.ignore");
+  f.put("docs/cache/child");
+  f.put("docs/stored.md");
+  f.put("docs/session.md");
+  f.put("docs/password.txt");
+  f.put("docs/subdir/deeper.md");
+  f.put("docs/nested-repo/.git");
+  f.git("add", "-f", "docs/nested.scratch");
+  f.put(".gitignore", "cache/\nignored-tree/\n");
+  f.put("ignored-tree/.gitignore", "# Must not open\n");
+  f.put(".git/info/exclude", "*.local\n");
+  writeFileSync(join(f.home, ".config/git/ignore"), "*.ignore\n");
+  f.put(".picm/config.json", JSON.stringify({ privacy: { excludedPaths: ["docs/stored.md"] } }));
+  symlinkSync(join(f.root, "guide.md"), join(f.root, "docs/link.md"));
+  const opened = watchCandidate(t, f.root);
+  const opendir = fs.opendir;
+  t.mock.method(fs, "opendir", async (path) => {
+    assert.ok(opened.includes(join(f.root, ".git/info/exclude")));
+    assert.ok(opened.includes(join(f.root, "docs/.gitignore")));
+    assert.equal(path, join(f.root, "docs"));
+    return opendir(path);
+  });
+  syncBuiltinESMExports();
+  assert.deepEqual(await listEligiblePaths(f.root, { path: "docs", excludedPaths: ["docs/SESSION.md"] }), {
+    ok: true, paths: ["docs/.gitignore", "docs/guide.md", "docs/keep.scratch", "docs/subdir"],
+  });
+  assert.ok(opened.includes(join(f.root, ".git/info/exclude")));
+  assert.equal(opened.includes(join(f.root, "docs/guide.md")), false);
+  failure(await listEligiblePaths(f.root, { path: "ignored-tree" }), "READ_EXCLUDED");
+  assert.equal(opened.includes(join(f.root, "ignored-tree/.gitignore")), false);
+  failure(await listEligiblePaths(f.root, { path: "docs/nested-repo" }), "READ_UNSUPPORTED_WORKSPACE");
+});
+
+test("listing stops on unsafe policy, settings, limits or cancellation without returning partial paths", async (t) => {
+  const f = fixture(t);
+  const config = f.put(".picm/config.json", "{CONFIG_MARKER");
+  failure(await listEligiblePaths(f.root, { path: "." }), "READ_SETTINGS_FAILED");
+  writeFileSync(config, "{}");
+  const policy = join(f.root, ".gitignore");
+  mkdirSync(policy);
+  failure(await listEligiblePaths(f.root, { path: "." }), "READ_POLICY_FAILED");
+  const controller = new AbortController(); controller.abort();
+  failure(await listEligiblePaths(f.root, { path: "." }, controller.signal), "READ_CANCELLED");
+  renameSync(policy, join(f.root, "not-a-policy"));
+  for (let index = 0; index < 257; index++) f.put(`many/item-${index}`);
+  failure(await listEligiblePaths(f.root, { path: "../many" }), "READ_INVALID_PATH");
+  failure(await listEligiblePaths(f.root, { path: "many" }), "LIST_TOO_LARGE");
 });
 
 test("absence is supported; parent .gitignore above the Git root is not applicable", async (t) => {

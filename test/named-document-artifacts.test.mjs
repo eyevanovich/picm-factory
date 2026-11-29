@@ -30,6 +30,7 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
   const loaded = await discoverAndLoadExtensions([join(piRoot, "pi/extensions")], f.root, join(f.base, "agent"));
   assert.deepEqual(loaded.errors, []);
   const tool = loaded.extensions[0].tools.get("picm_read_document").definition;
+  const listTool = loaded.extensions[0].tools.get("picm_list_eligible_paths").definition;
   assert.equal(tool.parameters.additionalProperties, false);
   assert.deepEqual(tool.parameters.required, ["path"]);
   for (const root of [piRoot, claudeRoot]) {
@@ -54,6 +55,17 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
     return expected;
   }
   assert.equal((await parity()).ok, true);
+  f.put("ignored.local");
+  f.put(".git/info/exclude", "*.local\n");
+  const listInput = { path: "." };
+  const list = await listTool.execute("list", listInput, undefined, undefined, { cwd: f.root });
+  const listed = spawnSync(process.execPath, [cli, "--root", f.root, "--list"], {
+    cwd: claudeRoot, env: f.env, encoding: "utf8", input: JSON.stringify(listInput), timeout: 15000,
+  });
+  assert.equal(listed.status, 0, listed.stderr || listed.stdout);
+  assert.equal(listed.stderr, "");
+  assert.deepEqual(list.details, { ok: true, paths: ["guide.md"] });
+  assert.deepEqual(JSON.parse(listed.stdout), list.details);
   const managedConfig = join(f.base, "managed.config");
   const managedIgnore = join(f.base, "managed.ignore");
   const globalConfig = join(f.home, ".config/git/config");

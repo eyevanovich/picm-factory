@@ -34,11 +34,13 @@ SIGINT/SIGTERM request cancellation before publication where possible. Killing a
 
 There is no startup reminder hook in this version. Cadence can be inspected and recorded, but nothing runs because it is due.
 
-## Optional named Markdown reads
+## Optional workspace helpers
 
 For named-reader preparation, `node "${CLAUDE_PLUGIN_ROOT}/claude-code/read-document.ts" --root "/absolute/workspace"` accepts `{"path":"docs/guide.md","excludedPaths":["private-notes"]}` on stdin. Use a quoted heredoc as with settings. It combines projected settings, policy checks, and one read (64 KiB), returning JSON on success or sanitized JSON and a nonzero exit on failure. SIGINT/SIGTERM request cancellation and discard the result.
 
-See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for native Git bootstrap limitations. Reader checks apply only to that invocation.
+For eligible discovery, invoke the same command with `--list` after the workspace path. Pass `{"path":"."}` for the root or a project-relative directory, plus any session `excludedPaths`. It returns eligible immediate paths only.
+
+See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for native Git bootstrap limitations. Checks apply only to that invocation.
 
 ## Experimental evidence reports
 
