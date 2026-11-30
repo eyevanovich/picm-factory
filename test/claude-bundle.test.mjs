@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -43,7 +43,7 @@ test("release zip is self-contained outside the checkout with explicit-only comm
   const root = fixture(t);
   const bundle = buildClaudeBundle({ root });
   const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-  const expected = [".claude-plugin/plugin.json", "package.json", "README.md", "LICENSE", "claude-code/settings.ts", "claude-code/report.ts", "claude-code/read-document.ts", "claude-code/session-history.md",
+  const expected = [".claude-plugin/plugin.json", "package.json", "README.md", "LICENSE", "claude-code/settings.ts", "claude-code/report.ts", "claude-code/read-document.ts", "claude-code/select-history.ts", "claude-code/session-history.md",
     ...["new", "adopt", "maintain", "optimize", "help"].map((mode) => `skills/${mode}/SKILL.md`),
     ...files(join(root, "shared")).filter((path) => path !== "compose-instructions.ts").map((path) => `shared/${path}`)].sort();
   const procedures = Object.fromEntries(Object.entries({ new: "interview-guide", adopt: "adoption-guide", maintain: "maintenance-rubric", optimize: "optimization-guide", help: "help-guide" })
@@ -181,7 +181,15 @@ test("release zip is self-contained outside the checkout with explicit-only comm
   assert.match(retro, /maintain or optimize includes session evidence/);
   assert.match(retro, /shared pre-read privacy boundary to history discovery/);
   assert.match(retro, /Don't resume sessions, launch agents, or modify history/);
-  assert.match(readFileSync(join(extracted, "claude-code/session-history.md"), "utf8"), /CLAUDE_CODE_PROJECT_DIR_NAME/);
+  const historyGuide = readFileSync(join(extracted, "claude-code/session-history.md"), "utf8");
+  assert.match(historyGuide, /CLAUDE_CODE_PROJECT_DIR_NAME/);
+  assert.match(historyGuide, /claude-code\/select-history\.ts/);
+  const history = spawnSync(process.execPath, [join(extracted, "claude-code/select-history.ts")], {
+    cwd: extracted, input: JSON.stringify({
+      workspace: realpathSync(extracted), directory: realpathSync(extracted), currentSessionId: "10000000-0000-4000-8000-000000000001", candidateIds: [], count: 5,
+    }), encoding: "utf8",
+  });
+  assert.deepEqual(result(history), { ok: true, selected: [], shortfall: 5, unverified: 0 });
   assert.match(optimize, /separately scoped follow-ups, not selected optimization edits/);
   const help = readFileSync(join(extracted, "skills/help/SKILL.md"), "utf8");
   assert.match(help, /without inspecting or editing/);

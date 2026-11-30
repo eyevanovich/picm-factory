@@ -27,6 +27,7 @@ const required = [
   "claude-code/settings.ts",
   "claude-code/report.ts",
   "claude-code/read-document.ts",
+  "claude-code/select-history.ts",
   "test/named-document-read.test.mjs",
   "test/named-document-artifacts.test.mjs",
   "test/helpers/named-read-fixture.mjs",
