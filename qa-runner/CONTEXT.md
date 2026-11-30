@@ -11,10 +11,12 @@ Run PiCM smoke tests in fresh, visible Pi or Claude Code terminal blocks in Rex.
 ## Process
 1. Agree on disposable targets under `/tmp` and allowed writes before setup. Give each run a fresh fixture copy and an unused session ID; use a UUID for Claude Code. For a comparison, freeze the inputs and keep model, effort, and permission mode fixed within each host. Use the generated or extracted artifacts, not Claude's source adapter.
 2. Reuse the hosts' existing logins when approved. A fresh conversation doesn't need a fresh config directory. Don't redirect `PI_CODING_AGENT_DIR` or `CLAUDE_CONFIG_DIR` unless the test calls for isolated authentication. Agree on any native transcript, trust, and cache writes outside the scratch root. Don't copy credentials or change global settings.
-3. Find the intended Rex session with `rex whoami --json` or `rex ls --json` and set `QA_SESSION` to its ID. To compare extracted artifacts, set `PI_EXTENSION` to the extracted PiCM extension file and `PI_SESSIONS` to an existing directory in scratch:
+3. Find the intended Rex session with `rex whoami --json` or `rex ls --json` and set `QA_SESSION` to its ID. For Pi QA, use only GPT models served directly by OpenAI. Set `PI_MODEL` to the agreed provider-qualified model ID and pass it explicitly at launch. Never use OpenRouter, even for a GPT model. If the selected OpenAI model can't run, record the case as **Blocked**.
+
+   To compare extracted artifacts, set `PI_EXTENSION` to the extracted PiCM extension file and `PI_SESSIONS` to an existing directory in scratch:
    ```sh
    rex window new -s "$QA_SESSION" picm-qa -c "$PI_TARGET" --keep-open --json -- \
-     pi --session-id "$PI_SESSION_ID" --session-dir "$PI_SESSIONS" \
+     pi --session-id "$PI_SESSION_ID" --session-dir "$PI_SESSIONS" --model "$PI_MODEL" \
      --no-extensions --no-skills --no-prompt-templates --no-themes --no-mcp \
      --extension "$PI_EXTENSION"
    ```
@@ -29,7 +31,7 @@ Run PiCM smoke tests in fresh, visible Pi or Claude Code terminal blocks in Rex.
      --setting-sources project --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
      --permission-mode "$CLAUDE_PERMISSION_MODE"
    ```
-   Save the split's `.block_ids[0]` as `CLAUDE_BLOCK`, not `.anchor_id`. For Claude-only QA, use the same host command with `rex window new`. Add the agreed model and effort flags to each host command. On macOS, `TMPDIR` alone doesn't redirect Claude Code's internal temp directory.
+   Save the split's `.block_ids[0]` as `CLAUDE_BLOCK`, not `.anchor_id`. For Claude-only QA, use the same host command with `rex window new`. Add the agreed Claude model flag and the agreed effort flags for both hosts. On macOS, `TMPDIR` alone doesn't redirect Claude Code's internal temp directory.
 4. Set `QA_BLOCK` to the recorded block for the host and capture it with `rex capture -s "$QA_SESSION" -b "$QA_BLOCK" --trim`. Verify the selected PiCM artifact is the only external add-on active; record any allowed built-ins and context sources. In Claude, check the Installed view in `/plugin` before dispatch. Don't use safe mode for this comparison: it can disable PiCM too. Record the model that actually served a response, not just the startup label. Stop on an auth or model blocker; don't repair auth or substitute a model.
 5. Submit one message at a time to that block:
    - Type the exact text without a newline: `rex send -s "$QA_SESSION" -b "$QA_BLOCK" '/picm-maintain'`.
