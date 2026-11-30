@@ -53,6 +53,27 @@ test("reads one named UTF-8 Markdown file after all applicable policies, without
   assert.ok(opened.indexOf(join(f.home, ".config/git/ignore")) < candidate);
 });
 
+test("checked coding reads never open excluded files or unsupported manifest paths", async (t) => {
+  const f = fixture(t);
+  f.put("src/.gitignore", "ignored.js\n");
+  f.put(".git/info/exclude", "package.json\n");
+  f.put(".picm/config.json", JSON.stringify({ privacy: { excludedPaths: ["src/stored.js"] } }));
+  const opened = watchCandidate(t, f.root);
+  for (const [path, code] of [
+    ["src/ignored.js", "READ_EXCLUDED"],
+    ["src/stored.js", "READ_EXCLUDED"],
+    ["src/session.js", "READ_EXCLUDED"],
+    ["src/.env.js", "READ_EXCLUDED"],
+    ["package.json", "READ_EXCLUDED"],
+    ["packages/example/package.json", "READ_INVALID_PATH"],
+    ["settings.json", "READ_INVALID_PATH"],
+  ]) {
+    f.put(path, "CANDIDATE_MARKER\n");
+    failure(await readNamedDocument(f.root, { path, excludedPaths: ["src/session.js"] }), code);
+    assert.equal(opened.includes(join(f.root, path)), false, path);
+  }
+});
+
 test("lists only eligible immediate paths without opening candidate contents", async (t) => {
   const f = fixture(t);
   f.put("docs/guide.md", "CANDIDATE_MARKER");

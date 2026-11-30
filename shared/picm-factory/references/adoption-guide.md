@@ -12,7 +12,9 @@ Use one default inspection path, not an upfront profile/map/depth questionnaire.
 
 ### 1. Prepare eligible inspection
 
-Apply the included contract's workspace-read preparation before repository prerequisites. For ordinary tools, obtain successful projected settings status before discovery. Apply the contract's policy checks before expanding scope. Start from known routes; if you need to discover names, filter them before any listing reaches tool output. Keep inspection bounded to eligible paths; unresolved policy or access blocks the affected inspection, not the exclusions. Settings failure stops workspace discovery under the contract's bounded failure response. The optional named reader prepares only its individual read. Skip unrelated/generated/dependency trees and history; don't follow unclear links or nested repositories unless explicitly scoped and eligible.
+Use the host's eligible listing for discovery and its named reader for `.md`, `.js` (including source and tests), and root `package.json` by default. Start from known routes: if you know the path, call the reader directly. Each helper checks projected settings and applies policy for its own operation, so there's no separate preflight for that call. A listing doesn't clear a later read.
+
+For paths or workspaces the helpers don't support, use the contract's ordinary-tool route only if you can satisfy its checks: obtain successful projected settings status before discovery, apply policy before opening content or expanding scope, and filter names before a listing reaches tool output. A reader failure doesn't establish that a file type is unsupported. Don't switch tools to get around a denial or a failed settings or policy check. Skip unrelated/generated/dependency trees and history; don't follow unclear links or nested repositories unless explicitly scoped and eligible.
 
 ### 2. Inspect the existing setup
 

@@ -55,8 +55,8 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
     return expected;
   }
   assert.equal((await parity()).ok, true);
-  f.put("ignored.local");
-  f.put(".git/info/exclude", "*.local\n");
+  f.put("ignored.local.md");
+  f.put(".git/info/exclude", "*.local.md\n");
   const listInput = { path: "." };
   const list = await listTool.execute("list", listInput, undefined, undefined, { cwd: f.root });
   const listed = spawnSync(process.execPath, [cli, "--root", f.root, "--list"], {
@@ -66,6 +66,15 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
   assert.equal(listed.stderr, "");
   assert.deepEqual(list.details, { ok: true, paths: ["guide.md"] });
   assert.deepEqual(JSON.parse(listed.stdout), list.details);
+  assert.equal((await parity({ path: "ignored.local.md" })).code, "READ_EXCLUDED");
+  for (const [path, content] of [
+    ["src/greeting.js", "export const greeting = 'hello';\n"],
+    ["test/greeting.test.js", "import '../src/greeting.js';\n"],
+    ["package.json", '{"scripts":{"test":"node --test"}}\n'],
+  ]) {
+    f.put(path, content);
+    assert.deepEqual(await parity({ path }), { ok: true, path, content, bytes: Buffer.byteLength(content) });
+  }
   const managedConfig = join(f.base, "managed.config");
   const managedIgnore = join(f.base, "managed.ignore");
   const globalConfig = join(f.home, ".config/git/config");

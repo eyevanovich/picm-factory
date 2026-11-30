@@ -1,6 +1,6 @@
 # Optional Git workspace helpers
 
-Use this convenience when you already know one Markdown path. It combines projected settings, applicable policy checks, and a bounded read in one invocation. It doesn't discover files or create workflow state. Don't require it for ordinary work or ask for another approval merely to use it.
+Use this reader when you already know a supported file path. It combines projected settings, applicable policy checks, and a bounded read in one invocation. It doesn't discover files or create workflow state. Don't require it for ordinary work or ask for another approval merely to use it.
 
 ## Request and result
 
@@ -10,7 +10,7 @@ Pi exposes `picm_read_document`. Claude exposes `claude-code/read-document.ts` i
 {"path":"docs/guide.md","excludedPaths":["private-notes"]}
 ```
 
-`path` is project-relative, uses `/`, and ends in `.md` (case-insensitive). `excludedPaths` is optional and adds session restrictions; it never overrides stored exclusions. Supply relevant conversation exclusions explicitly: the helper doesn't parse the conversation. Requests are limited to 64 KiB, paths to 1,024 characters and 32 components, and additive exclusions to 100 entries.
+`path` is project-relative and uses `/`. The reader accepts `.md` and `.js` files (case-insensitive), and the exact path `package.json` at the workspace root. Other JSON files and nested manifests aren't supported. The reader returns text; it doesn't parse manifests or execute scripts. `excludedPaths` is optional and adds session restrictions; it never overrides stored exclusions. Supply relevant conversation exclusions explicitly: the helper doesn't parse the conversation. Requests are limited to 64 KiB, paths to 1,024 characters and 32 components, and additive exclusions to 100 entries.
 
 Success returns `{ok:true,path,content,bytes}` for that read only. Content is UTF-8 text, at most 64 KiB; `bytes` counts source bytes. Failure returns only `{ok:false,code,message}`, without document, configuration, policy contents, or raw Git diagnostics. Nothing is saved. Cancellation discards the result; it doesn't undo earlier unrelated work.
 

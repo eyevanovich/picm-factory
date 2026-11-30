@@ -36,7 +36,7 @@ There is no startup reminder hook in this version. Cadence can be inspected and 
 
 ## Optional workspace helpers
 
-For named-reader preparation, `node "${CLAUDE_PLUGIN_ROOT}/claude-code/read-document.ts" --root "/absolute/workspace"` accepts `{"path":"docs/guide.md","excludedPaths":["private-notes"]}` on stdin. Use a quoted heredoc as with settings. It combines projected settings, policy checks, and one read (64 KiB), returning JSON on success or sanitized JSON and a nonzero exit on failure. SIGINT/SIGTERM request cancellation and discard the result.
+For named-reader preparation, `node "${CLAUDE_PLUGIN_ROOT}/claude-code/read-document.ts" --root "/absolute/workspace"` accepts `{"path":"docs/guide.md","excludedPaths":["private-notes"]}` on stdin. Use a quoted heredoc as with settings. It checks projected settings and policy before reading one `.md` file, `.js` file, or root `package.json` (64 KiB). It returns JSON on success or sanitized JSON and a nonzero exit on failure. SIGINT/SIGTERM request cancellation and discard the result.
 
 For eligible discovery, invoke the same command with `--list` after the workspace path. Pass `{"path":"."}` for the root or a project-relative directory, plus any session `excludedPaths`. It returns eligible immediate paths only.
 
