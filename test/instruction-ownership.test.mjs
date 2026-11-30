@@ -50,7 +50,7 @@ test("shared approval remains complete while supporting review guidance adds onl
 
 test("coding onboarding delivers its ordered inspection directly to both hosts", () => {
   const steps = [
-    ["Prepare eligible inspection", [/projected settings status/, /policy.*before.*expanding/i, /Skip unrelated\/generated\/dependency trees and history/]],
+    ["Prepare eligible inspection", [/eligible listing for discovery and its named reader for `\.md`, `\.js` \(including source and tests\), and root `package\.json` by default/, /helpers don't support[\s\S]*ordinary-tool route only if/, /projected settings status/, /policy.*before.*expanding/i, /Skip unrelated\/generated\/dependency trees and history/]],
     ["Inspect the existing setup", [/all declared roots within eligible scope/, /excluded\/blocked coverage/, /manifest-level internal dependencies/, /mapped local contexts/, /meaning and applicability/, /unique constraints/]],
     ["Exercise context gathering", [/source contents/, /representative test body/, /authoritative check definition/, /materially different boundary when ownership or verification contracts differ/, /Check execution is separately agreed validation/]],
     ["Assess and propose", [/supporting.*evidence/i, /smallest complete/, /consolidation/, /preserv/, /Keep private fixtures, local configuration, and sensitive findings out/]],

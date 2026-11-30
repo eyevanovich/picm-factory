@@ -45,7 +45,7 @@ function request(input: unknown, root: string, list: boolean) {
   if (typeof name !== "string" || !name || name.length > 1024 || /[\\\x00-\x1f\x7f]/.test(name)) fail("READ_INVALID_PATH");
   const parts = list && name === "." ? [] : name.split("/");
   if (isAbsolute(name) || parts.length > 32 || parts.some((part) => !part || part === "." || part === "..")
-    || (!list && !name.toLowerCase().endsWith(".md"))) fail("READ_INVALID_PATH");
+    || (!list && name !== "package.json" && !/\.(?:md|js)$/i.test(name))) fail("READ_INVALID_PATH");
   if (parts.some(metadata)) fail("READ_INVALID_PATH");
   let exclusions: string[];
   try {

@@ -110,7 +110,7 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
   pi.registerTool({
     name: "picm_read_document",
     label: "PiCM Named Document Read",
-    description: "Optional read of one named UTF-8 Markdown file (64 KiB) in an ordinary Git worktree. Checks projected settings and applicable policies internally. excludedPaths adds caller-supplied session restrictions; it does not parse conversation scope. Unsupported cases return a sanitized failure, not workflow state. Native Git configuration bootstrap is trusted and may follow includes/links before rejection. No discovery, writes, or general tool enforcement.",
+    description: "Read one named UTF-8 file (64 KiB) in an ordinary Git worktree: .md, .js, or root package.json. Checks projected settings and applicable policies internally. excludedPaths adds caller-supplied session restrictions; it does not parse conversation scope. Unsupported cases return a sanitized failure, not workflow state. Native Git configuration bootstrap is trusted and may follow includes/links before rejection. No discovery, writes, or general tool enforcement.",
     parameters: Type.Object({
       path: Type.String({ minLength: 1, maxLength: 1024 }),
       excludedPaths: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 1024 }), { maxItems: 100 })),

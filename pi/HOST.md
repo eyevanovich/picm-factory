@@ -8,7 +8,7 @@ For maintain or optimize with previous sessions, load [session history](session-
 
 ## Optional workspace helpers
 
-For eligible discovery, use `picm_list_eligible_paths` with `path` (`.` for the root) and optional additive session `excludedPaths`. For one named Markdown read (64 KiB), use `picm_read_document` with the same fields. See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for native Git bootstrap limitations. Checks apply only to that invocation.
+For eligible discovery, use `picm_list_eligible_paths` with `path` (`.` for the root) and optional additive session `excludedPaths`. For one named `.md` file, `.js` file, or root `package.json` (64 KiB), use `picm_read_document` with the same fields. See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for native Git bootstrap limitations. Checks apply only to that invocation.
 
 ## Host operations
 
