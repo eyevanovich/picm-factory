@@ -11,6 +11,7 @@ import {
   MAINTENANCE_DEPTH_CHOICES,
   STRICT_MAINTENANCE_GUIDANCE,
 } from "../../shared/runtime/coding-maintenance-depth.ts";
+import { readPackageReference } from "../../shared/compose-instructions.ts";
 import { commandPrompt, maintenanceRequest } from "./runtime/command-dispatch.ts";
 import { createMaintenanceConfigStore } from "../../shared/runtime/maintenance-config-store.ts";
 import { createMaintenanceController } from "../../shared/runtime/maintenance-controller.ts";
@@ -108,9 +109,19 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    name: "picm_read_reference",
+    label: "PiCM Package Reference",
+    description: "Read one bundled PiCM guide or template by its exact filename, not a workspace path.",
+    parameters: Type.Object({ name: Type.String({ minLength: 1, maxLength: 100 }) }, { additionalProperties: false }),
+    async execute(_id, { name }) {
+      return { content: [{ type: "text", text: readPackageReference(name) }], details: {} };
+    },
+  });
+
+  pi.registerTool({
     name: "picm_read_document",
     label: "PiCM Named Document Read",
-    description: "Read one named UTF-8 file (64 KiB) in an ordinary Git worktree: .md, .js, or root package.json. Checks projected settings and applicable policies internally. excludedPaths adds caller-supplied session restrictions; it does not parse conversation scope. Unsupported cases return a sanitized failure, not workflow state. Native Git configuration bootstrap is trusted and may follow includes/links before rejection. No discovery, writes, or general tool enforcement.",
+    description: "Read one named UTF-8 file (64 KiB) in an ordinary Git worktree: .md, .js, or root package.json. Checks projected settings and applicable policies internally. excludedPaths adds caller-supplied session restrictions; it does not parse conversation scope. Unsupported cases return a sanitized failure, not workflow state. Uses repository-local ignore rules, not personal or system Git settings. No discovery, writes, or general tool enforcement.",
     parameters: Type.Object({
       path: Type.String({ minLength: 1, maxLength: 1024 }),
       excludedPaths: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 1024 }), { maxItems: 100 })),

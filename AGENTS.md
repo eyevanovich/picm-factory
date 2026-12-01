@@ -10,7 +10,7 @@ You are working on PiCM Factory, shared workspace and coding-context guidance wi
 - Be non-destructive by default. Inspect first; for modification commands, present a concise final direction and wait for conversational sign-off before editing.
 - Before changing or reviewing write safety, cancellation, approval, or reminders, read [ADR-0002](docs/adr/0002-trusted-methodology-assistant.md) and [the redesign contract](docs/redesign-contract.md). Migrate runtime, guidance, generated content, and tests together.
 - Security first: never copy secrets, credentials, tokens, private keys, regulated data, or sensitive client material into context files or examples.
-- Honor root/nested Git ignores, repository-local and global excludes, `.picm/config.json` privacy exclusions, session exclusions, and known sensitive paths as discovery defaults. These are agent-followed boundaries: ordinary host tools are not a comprehensive privacy sandbox. A named external location is read scope, not write authority.
+- Honor root/nested Git ignores, repository-local excludes (not personal or system Git policy), `.picm/config.json` privacy exclusions, session exclusions, and known sensitive paths as discovery defaults. These are agent-followed boundaries: ordinary host tools are not a comprehensive privacy sandbox. A named external location is read scope, not write authority.
 - `.pi/` is for Pi config. `.picm/` is for minimal PiCM metadata/reports, including optional persisted scan exclusions.
 - Visible files and folders are the source of truth. `.picm/` is maintainer-only context; normal workflow routing should skip it.
 

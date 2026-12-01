@@ -50,7 +50,7 @@ test("reads one named UTF-8 Markdown file after all applicable policies, without
     assert.ok(opened.indexOf(join(f.root, path)) < candidate, path);
     assert.ok(opened.includes(join(f.root, path)), path);
   }
-  assert.ok(opened.indexOf(join(f.home, ".config/git/ignore")) < candidate);
+  assert.ok(!opened.includes(join(f.home, ".config/git/ignore")));
 });
 
 test("checked coding reads never open excluded files or unsupported manifest paths", async (t) => {
@@ -105,7 +105,7 @@ test("lists only eligible immediate paths without opening candidate contents", a
   });
   syncBuiltinESMExports();
   assert.deepEqual(await listEligiblePaths(f.root, { path: "docs", excludedPaths: ["docs/SESSION.md"] }), {
-    ok: true, paths: ["docs/.gitignore", "docs/guide.md", "docs/keep.scratch", "docs/subdir"],
+    ok: true, paths: ["docs/.gitignore", "docs/global.ignore", "docs/guide.md", "docs/keep.scratch", "docs/subdir"],
   });
   assert.ok(opened.includes(join(f.root, ".git/info/exclude")));
   assert.equal(opened.includes(join(f.root, "docs/guide.md")), false);
@@ -136,8 +136,8 @@ test("absence is supported; parent .gitignore above the Git root is not applicab
   assert.equal((await readNamedDocument(`${f.root}/`, { path: "guide.md" })).ok, true);
 });
 
-test("native policy matching covers root, nested, repository, system-configured/global and tracked ignored paths", async (t) => {
-  for (const source of ["root", "nested", "repository", "global", "system", "tracked"]) {
+test("native policy matching covers root, nested, repository and tracked ignored paths", async (t) => {
+  for (const source of ["root", "nested", "repository", "tracked"]) {
     await t.test(source, async (t) => {
       const f = fixture(t);
       const path = source === "nested" ? "docs/guide.md" : "guide.md";
@@ -146,12 +146,6 @@ test("native policy matching covers root, nested, repository, system-configured/
       if (source === "root" || source === "tracked") f.put(".gitignore", "guide.md\n");
       if (source === "nested") { f.put(".gitignore", "other.md\n"); f.put("docs/.gitignore", "guide.md\n"); }
       if (source === "repository") f.put(".git/info/exclude", "guide.md\n");
-      if (source === "global") writeFileSync(join(f.home, ".config/git/ignore"), "guide.md\n");
-      if (source === "system") {
-        const policy = join(f.base, "owner's global ignore");
-        writeFileSync(policy, "guide.md\n");
-        f.git("config", "--file", f.system, "core.excludesFile", policy);
-      }
       const opened = watchCandidate(t, f.root);
       failure(await readNamedDocument(f.root, { path }), "READ_EXCLUDED");
       assert.equal(opened.includes(join(f.root, path)), false);
@@ -159,26 +153,15 @@ test("native policy matching covers root, nested, repository, system-configured/
   }
 });
 
-test("native negation, configuration precedence, tilde and relative global paths work", async (t) => {
+test("native negation and a repository-configured local excludes file work", async (t) => {
   const f = fixture(t);
   f.put("docs/guide.md");
   f.put(".gitignore", "*.md\n");
   f.put("docs/.gitignore", "!guide.md\n");
   assert.equal((await readNamedDocument(f.root, { path: "docs/guide.md" })).ok, true);
-  f.git("config", "--file", f.system, "core.excludesFile", join(f.base, "absent-ignore"));
-  writeFileSync(join(f.home, "user.ignore"), "guide.md\n");
-  f.git("config", "--global", "core.excludesFile", "~/user.ignore");
-  failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_EXCLUDED");
   f.git("config", "core.excludesFile", "local.ignore");
-  f.put("local.ignore", "# POLICY_MARKER\n");
+  f.put("local.ignore", "guide.md\n");
   f.put(".gitignore", "other.md\n");
-  assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
-});
-
-test("default global ignore falls back to HOME when XDG is unset", async (t) => {
-  const f = fixture(t);
-  delete process.env.XDG_CONFIG_HOME;
-  writeFileSync(join(f.home, ".config/git/ignore"), "guide.md\n");
   failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_EXCLUDED");
 });
 
@@ -218,7 +201,7 @@ test("actual settings EACCES returns only the bounded settings failure", async (
 });
 
 test("actual policy EACCES under the executing UID stops before candidate access", async (t) => {
-  for (const source of ["root", "nested", "repository", "global"]) {
+  for (const source of ["root", "nested", "repository"]) {
     await t.test(source, async (t) => {
       const f = fixture(t);
       let path = "guide.md";
@@ -226,7 +209,6 @@ test("actual policy EACCES under the executing UID stops before candidate access
       if (source === "root") policy = f.put(".gitignore", "# POLICY_MARKER\n");
       if (source === "nested") { path = "docs/guide.md"; f.put(path); policy = f.put("docs/.gitignore", "# POLICY_MARKER\n"); }
       if (source === "repository") policy = f.put(".git/info/exclude", "# POLICY_MARKER\n");
-      if (source === "global") { policy = join(f.home, ".config/git/ignore"); writeFileSync(policy, "# POLICY_MARKER\n"); }
       chmodSync(policy, 0);
       try { readFileSync(policy); t.skip("Executing UID can read mode-000 files; EACCES not established"); return; }
       catch (error) { assert.equal(error.code, "EACCES"); }
@@ -268,188 +250,34 @@ test("nonregular and linked policy sources are rejected before candidate content
   }
 });
 
-test("linked system and global configs retain native exclusion and precedence behavior", async (t) => {
-  for (const source of ["system", "global", "global-parent"]) {
-    await t.test(source, async (t) => {
-      const f = fixture(t);
-      const target = join(f.base, "managed.config");
-      const intermediate = join(f.base, "managed-link");
-      const ignore = join(f.base, "managed.ignore");
-      writeFileSync(ignore, "guide.md\n");
-      f.git("config", "--file", target, "core.excludesFile", ignore);
-      symlinkSync(target, intermediate);
-      if (source === "system") { unlinkSync(f.system); symlinkSync(intermediate, f.system); }
-      else if (source === "global") symlinkSync(intermediate, join(f.home, ".config/git/config"));
-      else {
-        const directory = join(f.base, "managed-git"); mkdirSync(directory);
-        symlinkSync(intermediate, join(directory, "config"));
-        renameSync(join(f.home, ".config/git"), join(f.home, ".config/old-git"));
-        symlinkSync(directory, join(f.home, ".config/git"));
-      }
-      const opened = watchCandidate(t, f.root);
-      failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_EXCLUDED");
-      assert.equal(opened.includes(join(f.root, "guide.md")), false);
-      assert.ok(opened.includes(target));
-      f.git("config", "core.excludesFile", join(f.base, "absent.ignore"));
-      assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
-    });
-  }
-});
-
-test("linked external global ignores preserve exclusions and native precedence", async (t) => {
-  for (const source of ["default", "configured", "linked-parent"]) {
-    await t.test(source, async (t) => {
-      const f = fixture(t);
-      const directory = join(f.base, "managed-ignore"); mkdirSync(directory);
-      const target = join(directory, "ignore");
-      const intermediate = join(f.base, "ignore-link");
-      writeFileSync(target, "guide.md\n"); symlinkSync(target, intermediate);
-      if (source === "default") symlinkSync(intermediate, join(f.home, ".config/git/ignore"));
-      else if (source === "configured") f.git("config", "core.excludesFile", intermediate);
-      else {
-        symlinkSync(directory, join(f.base, "ignore-directory"));
-        f.git("config", "core.excludesFile", join(f.base, "ignore-directory/ignore"));
-      }
-      const opened = watchCandidate(t, f.root);
-      failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_EXCLUDED");
-      assert.equal(opened.includes(join(f.root, "guide.md")), false);
-      assert.ok(opened.includes(target));
-      writeFileSync(target, "# POLICY_MARKER\n");
-      assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
-      writeFileSync(target, "guide.md\n");
-      f.put(".gitignore", "!guide.md\n");
-      assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
-    });
-  }
-});
-
-test("linked global ignore failures and aliases stop before candidate access", async (t) => {
-  for (const kind of ["dangling", "loop", "candidate", "hardlink", "unreadable", "oversized"]) {
-    await t.test(kind, async (t) => {
-      const f = fixture(t);
-      const target = join(f.base, "managed.ignore");
-      if (kind === "candidate") symlinkSync(join(f.root, "guide.md"), target);
-      else if (kind === "loop") symlinkSync(target, target);
-      else if (kind !== "dangling") {
-        writeFileSync(target, kind === "oversized" ? "# POLICY_MARKER\n".repeat(20000) : "# POLICY_MARKER\n");
-        if (kind === "hardlink") linkSync(target, join(f.base, "alias.ignore"));
-        if (kind === "unreadable") {
-          chmodSync(target, 0);
-          try { readFileSync(target); t.skip("Executing UID can read mode-000 policy; EACCES not established"); return; }
-          catch (error) { assert.equal(error.code, "EACCES"); }
-        }
-      }
-      symlinkSync(target, join(f.home, ".config/git/ignore"));
-      const opened = watchCandidate(t, f.root);
-      failure(await readNamedDocument(f.root, { path: "guide.md" }));
-      assert.equal(opened.includes(join(f.root, "guide.md")), false);
-    });
-  }
-});
-
-test("linked global ignore retargeting and target replacement discard document content", async (t) => {
-  for (const kind of ["source", "intermediate", "parent", "target"]) {
-    await t.test(kind, async (t) => {
-      const f = fixture(t);
-      const directory = join(f.base, "managed"); mkdirSync(directory);
-      const target = join(directory, "ignore");
-      const replacement = join(f.base, "replacement.ignore");
-      const intermediate = join(f.base, "intermediate.ignore");
-      const source = join(f.home, ".config/git/ignore");
-      writeFileSync(target, "# POLICY_MARKER\n");
-      writeFileSync(replacement, "guide.md\n");
-      symlinkSync(target, intermediate); symlinkSync(intermediate, source);
-      watchCandidate(t, f.root, () => {
-        if (kind === "target") renameSync(replacement, target);
-        else if (kind === "parent") {
-          renameSync(directory, `${directory}-old`); mkdirSync(directory);
-          writeFileSync(target, "guide.md\n");
-        } else {
-          const link = kind === "source" ? source : intermediate;
-          unlinkSync(link); symlinkSync(replacement, link);
-        }
-      });
-      failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_CHANGED");
-    });
-  }
-});
-
-test("linked config failures and candidate aliases never open helper-controlled candidate content", async (t) => {
-  for (const kind of ["dangling", "loop", "candidate", "include", "hardlink"]) {
-    await t.test(kind, async (t) => {
-      const f = fixture(t);
-      const target = join(f.base, "managed.config");
-      if (kind === "candidate") {
-        f.put("guide.md", "# CANDIDATE_MARKER\n");
-        symlinkSync(join(f.root, "guide.md"), target);
-      } else if (kind === "loop") symlinkSync(target, target);
-      else if (kind !== "dangling") {
-        writeFileSync(target, "# CONFIG_MARKER\n");
-        if (kind === "include") f.git("config", "--file", target, "include.path", f.system);
-        if (kind === "hardlink") linkSync(target, join(f.base, "alias.config"));
-      }
-      symlinkSync(target, join(f.home, ".config/git/config"));
-      const opened = watchCandidate(t, f.root);
-      failure(await readNamedDocument(f.root, { path: "guide.md" }));
-      assert.equal(opened.includes(join(f.root, "guide.md")), false);
-    });
-  }
-});
-
-test("linked config retargeting and target replacement discard document content", async (t) => {
-  for (const kind of ["source", "intermediate", "parent", "target"]) {
-    await t.test(kind, async (t) => {
-      const f = fixture(t);
-      const directory = join(f.base, "managed"); mkdirSync(directory);
-      const target = join(directory, "config");
-      const replacement = join(f.base, "replacement.config");
-      const intermediate = join(f.base, "intermediate.config");
-      const source = join(f.home, ".config/git/config");
-      writeFileSync(target, "# CONFIG_MARKER\n");
-      writeFileSync(replacement, "# replacement\n");
-      symlinkSync(target, intermediate);
-      symlinkSync(intermediate, source);
-      watchCandidate(t, f.root, () => {
-        if (kind === "target") renameSync(replacement, target);
-        else if (kind === "parent") {
-          renameSync(directory, `${directory}-old`);
-          mkdirSync(directory);
-          writeFileSync(target, "# replacement\n");
-        } else {
-          const link = kind === "source" ? source : intermediate;
-          unlinkSync(link); symlinkSync(replacement, link);
-        }
-      });
-      failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_CHANGED");
-    });
-  }
-});
-
-test("revisiting a config as the global ignore cannot replace its original resolution", async (t) => {
+test("personal settings and parent ignore files do not affect either helper", async (t) => {
   const f = fixture(t);
-  const source = join(f.home, ".config/git/config");
-  const intermediate = join(f.base, "intermediate.config");
-  const target = join(f.base, "managed.config");
-  const replacement = join(f.base, "replacement.config");
-  f.git("config", "--file", target, "core.excludesFile", source);
-  writeFileSync(replacement, readFileSync(target));
-  symlinkSync(target, intermediate); symlinkSync(intermediate, source);
+  const included = join(f.base, "included.config");
+  writeFileSync(included, "[invalid CONFIG_MARKER\n");
+  f.git("config", "--global", "include.path", included);
+  writeFileSync(f.system, "[invalid CONFIG_MARKER\n");
+  symlinkSync(f.put("local.ignore", "guide.md\n"), join(f.home, ".config/git/ignore"));
+  f.put("../.rgignore", "guide.md\n");
+  f.put(".git/info/exclude", "repo-only.md\n");
+  f.put(".gitignore", "**/*.draft.md\n!keep.draft.md\n");
+  for (const name of ["repo-only.md", "other.draft.md", "keep.draft.md"]) f.put(name);
   const opened = watchCandidate(t, f.root);
-  const original = fs.open;
-  t.mock.method(fs, "open", async (path, ...args) => {
-    const handle = await original(path, ...args);
-    if (path === target) {
-      const close = handle.close.bind(handle);
-      handle.close = async () => {
-        await close();
-        unlinkSync(intermediate); symlinkSync(replacement, intermediate);
-      };
-    }
-    return handle;
+  assert.deepEqual(await listEligiblePaths(f.root, { path: "." }), {
+    ok: true, paths: [".gitignore", "guide.md", "keep.draft.md", "local.ignore"],
   });
-  syncBuiltinESMExports();
-  failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_CHANGED");
-  assert.equal(opened.includes(join(f.root, "guide.md")), false);
+  assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
+  failure(await readNamedDocument(f.root, { path: "repo-only.md" }), "READ_EXCLUDED");
+  assert.ok(opened.every((path) => path.startsWith(f.root + "/")));
+});
+
+test("an external excludes file named by the repo isn't discovery policy", async (t) => {
+  const f = fixture(t);
+  const outside = f.put("../owner.ignore", "guide.md\n");
+  f.git("config", "core.excludesFile", outside);
+  const opened = watchCandidate(t, f.root);
+  assert.deepEqual(await listEligiblePaths(f.root, { path: "." }), { ok: true, paths: ["guide.md"] });
+  assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
+  assert.ok(!opened.includes(outside));
 });
 
 test("unsupported includes, malformed configs, repository links, and FIFO bootstrap never open candidate content", async (t) => {
@@ -460,9 +288,9 @@ test("unsupported includes, malformed configs, repository links, and FIFO bootst
       writeFileSync(included, "[custom]\n value = CONFIG_MARKER\n");
       if (kind === "include") f.git("config", "include.path", included);
       if (kind === "includeIf") f.git("config", 'includeIf.gitdir:/not-this-repo/.path', included);
-      if (kind === "malformed") writeFileSync(f.system, "[CONFIG_MARKER\n");
+      if (kind === "malformed") writeFileSync(join(f.root, ".git/config"), "[CONFIG_MARKER\n");
       if (kind === "repository-config-link") { unlinkSync(join(f.root, ".git/config")); symlinkSync(included, join(f.root, ".git/config")); }
-      if (kind === "config-fifo") { unlinkSync(f.system); execFileSync("mkfifo", [f.system]); }
+      if (kind === "config-fifo") { unlinkSync(join(f.root, ".git/config")); execFileSync("mkfifo", [join(f.root, ".git/config")]); }
       if (kind === "worktree-config") f.git("config", "extensions.worktreeConfig", "true");
       const opened = watchCandidate(t, f.root);
       failure(await readNamedDocument(f.root, { path: "guide.md" }));
@@ -471,25 +299,15 @@ test("unsupported includes, malformed configs, repository links, and FIFO bootst
   }
 });
 
-test("native source paths preserve trailing spaces and reject newline ambiguity", async (t) => {
-  await t.test("trailing space", async (t) => {
-    const f = fixture(t);
-    const source = `${f.system} `;
-    writeFileSync(source, "# POLICY_MARKER\n");
-    writeFileSync(f.launcher, f.launcherText.replace(f.system, source));
-    const opened = watchCandidate(t, f.root);
-    assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
-    assert.ok(opened.includes(source));
-  });
-  await t.test("newline", async (t) => {
-    const f = fixture(t);
-    const source = `${f.system}\nsecond`;
-    writeFileSync(source, "# POLICY_MARKER\n");
-    writeFileSync(f.launcher, f.launcherText.replace(f.system, source));
-    const opened = watchCandidate(t, f.root);
-    failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_UNSUPPORTED_CONFIGURATION");
-    assert.equal(opened.includes(join(f.root, "guide.md")), false);
-  });
+test("a blocked subtree doesn't block inspection of a sibling", async (t) => {
+  const f = fixture(t);
+  f.put("blocked/guide.md");
+  f.put("visible/guide.md");
+  symlinkSync(join(f.base, "missing"), join(f.root, "blocked/.gitignore"));
+  failure(await listEligiblePaths(f.root, { path: "blocked" }), "READ_POLICY_FAILED");
+  failure(await readNamedDocument(f.root, { path: "blocked/guide.md" }), "READ_POLICY_FAILED");
+  assert.deepEqual(await listEligiblePaths(f.root, { path: "visible" }), { ok: true, paths: ["visible/guide.md"] });
+  assert.equal((await readNamedDocument(f.root, { path: "visible/guide.md" })).ok, true);
 });
 
 test("the named document cannot double as a helper-read policy source", async (t) => {
@@ -521,15 +339,15 @@ test("native subprocess output overflow is sanitized and settles promptly", asyn
   assert.equal(opened.includes(join(f.root, "guide.md")), false);
 });
 
-test("environment overrides and additional ignore policy fail only this optional operation", async (t) => {
+test("ambient overrides are ignored; repository .ignore and .rgignore still stop the affected path", async (t) => {
   for (const key of ["GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT", "GIT_DIR", "GIT_WORK_TREE", "RIPGREP_CONFIG_PATH"]) {
     await t.test(key, async (t) => {
       const f = fixture(t);
       process.env[key] = "CONFIG_MARKER";
-      failure(await readNamedDocument(f.root, { path: "guide.md" }), "READ_UNSUPPORTED_CONFIGURATION");
+      assert.equal((await readNamedDocument(f.root, { path: "guide.md" })).ok, true);
     });
   }
-  for (const path of [".ignore", ".rgignore", "docs/.ignore", "docs/.rgignore", "../.ignore"]) {
+  for (const path of [".ignore", ".rgignore", "docs/.ignore", "docs/.rgignore"]) {
     await t.test(path, async (t) => {
       const f = fixture(t);
       f.put("docs/guide.md"); f.put(path, "# POLICY_MARKER\n");

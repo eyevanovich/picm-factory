@@ -14,7 +14,7 @@ test("both hosts require successful projected settings before workspace content 
       assert.match(text, /Named reader:[\s\S]*both checks internally/);
       assert.match(text, /even when no config is expected/);
       assert.match(text, /before opening candidate content or expanding into a directory's children, successfully read/i);
-      assert.match(text, /Stop the affected expansion and ask if a policy read fails/);
+      assert.match(text, /skip the affected scope/);
       assert.match(text, /Metadata checks or a successful inventory\/ignore-tool command don't prove/);
       assert.match(text, /If status fails or is malformed, stop workspace discovery/);
       assert.match(text, /trusted helper may read configuration internally/);

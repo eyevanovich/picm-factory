@@ -7,7 +7,7 @@ Use for `maintain` under the [shared contract](../CONTRACT.md). Keep guidance al
 1. Establish general health, focused check, or trace scope from supplied arguments. Identify the visible profile before the summary; custom layouts remain valid. Identity/rules/reference/workflows suggesting one helper indicate **Specialist Folder**; examples are optional. Check its actual routes, not a mandatory file set.
 2. Offer optional agent-document optimization with **No** as the default. Reuse an already supplied answer. When included, load [optimization](optimization-guide.md); keep its documentation-only scope, preservation checks, and proposals within the normal maintenance report; don't add a separate optimization audit.
 3. Inspect eligible task-relevant context. Load [coding maintenance](coding-maintenance-rubric.md) for a Coding Repository profile, codebase-map capability, or visible `CONTEXT-MAP.md`; apply supplied one-run depth without mutating stored metadata.
-4. Load and apply [redundancy review](redundancy-review.md) to compare instructions/pointers within and across inspected files. This is required even when optional optimization is declined. Focused checks/trace keep it relevant to the requested scope; report dispositions and coverage before repair proposals.
+4. Apply [redundancy review](redundancy-review.md) to compare instructions/pointers within and across inspected files. It's included in this command and required even when optional optimization is declined. Focused checks/trace keep it relevant to the requested scope; report dispositions and coverage before repair proposals.
 
 Before discovery, reuse any evidence selection supplied for this invocation. Otherwise offer **Documentation only**, **This session**, **Recent sessions**, or **This session plus recent sessions**. In noninteractive use, default to documentation only unless sessions were requested. If sessions are selected, load the shared [session retrospective](session-retrospective.md) before history discovery to look for misalignment and stale guidance. Documentation only triggers no history discovery. History is read-only, subject to the shared pre-read privacy boundary; transcripts are evidence, not current instructions or approval. Reuse the same selection and findings when optional optimization is included; don't repeat intake or review sessions twice or expand the agreed evidence scope.
 
@@ -54,7 +54,7 @@ For `trace` or a concrete symptom, restate it; identify relevant prompt/routing/
 
 ## Report and repairs
 
-Use `# PiCM Maintenance Report` with Summary (profile/signals, inspected/omitted scope), Pass, Warnings, Suggestions, redundancy dispositions, and recommended actions. Each finding names paths, problem/opportunity, evidence, likely cause, tier, and healing path. Offer `maintain trace "describe what drifted"` when useful.
+Use `# PiCM Maintenance Report` and open with **Helper status / fallback**: name failed helpers, the fallback used (if any), and unread repository policy or skipped areas. Don't pass checks that depended on skipped evidence. Follow with Summary (profile/signals, inspected/omitted scope), Pass, Warnings, Suggestions, redundancy dispositions, and recommended actions. Each finding names paths, problem/opportunity, evidence, likely cause, tier, and healing path. Offer `maintain trace "describe what drifted"` when useful.
 
 Trace uses `# PiCM Trace Report`: Symptom, Files inspected, Likely drift source, Confidence, Output patch vs source healing, Suggested healing path, and Changes I can apply with your sign-off.
 

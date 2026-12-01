@@ -35,7 +35,7 @@ export function instructionSizeReport(bundle = join(root, "dist/claude-code")) {
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     console.log("Empty-argument Pi prompts and generated Claude skill files (including frontmatter).");
-    console.log("Words are whitespace-separated; bytes are UTF-8, not tokens. Pi link sizes depend on the install path.");
+    console.log("Words are whitespace-separated; bytes are UTF-8, not tokens.");
     console.table(instructionSizeReport());
   } catch (error) {
     console.error(error.message);

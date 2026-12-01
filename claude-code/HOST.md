@@ -40,7 +40,7 @@ For named-reader preparation, `node "${CLAUDE_PLUGIN_ROOT}/claude-code/read-docu
 
 For eligible discovery, invoke the same command with `--list` after the workspace path. Pass `{"path":"."}` for the root or a project-relative directory, plus any session `excludedPaths`. It returns eligible immediate paths only.
 
-See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for native Git bootstrap limitations. Checks apply only to that invocation.
+See the [supported subset and trust boundary](../shared/picm-factory/references/named-document-read.md) for repo-local discovery rules. Checks apply only to that invocation.
 
 ## Experimental evidence reports
 

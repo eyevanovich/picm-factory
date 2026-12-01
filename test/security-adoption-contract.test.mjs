@@ -10,7 +10,7 @@ test("shared and standalone privacy boundaries apply before model-visible disclo
   for (const path of [`${base}/CONTRACT.md`, `${base}/templates/root-agents.md`]) {
     const text = read(path);
     assert.match(text, /Before (content reads or searches|reads\/searches)/);
-    for (const signal of ["root/nested Git ignores", "repository/global excludes", "session exclusions", "known sensitive paths", "model-visible reads", "tool output", "consultation", "memory", "private keys", "regulated/private data", "sensitive client material", "already-sanitized", "without repeating values"]) {
+    for (const signal of ["root/nested Git ignores", "repository-local excludes", "session exclusions", "known sensitive paths", "model-visible reads", "tool output", "consultation", "memory", "private keys", "regulated/private data", "sensitive client material", "already-sanitized", "without repeating values"]) {
       assert.ok(text.includes(signal), `${path} missing ${signal}`);
     }
     assert.match(text, /approval does not override|even with approval/);
@@ -21,7 +21,7 @@ test("shared and standalone privacy boundaries apply before model-visible disclo
     assert.match(text, /confirmed absence from denied, unreadable, or unresolved policy/);
     assert.match(text, /Metadata checks or a successful inventory\/ignore-tool command don't prove/);
     assert.match(text, /safe link resolution/);
-    assert.match(text, /effective global ignore-policy source using native configuration resolution and precedence/);
+    assert.match(text, /Don't consult system or personal Git settings/);
     assert.match(text, /newly applicable policy before expanding scope/);
     assert.match(text, /immediate children of one eligible directory/);
     assert.match(text, /same local invocation/);
