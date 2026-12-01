@@ -62,14 +62,10 @@ jobs:
       - name: Validate prepared release
         run: npm run check
 
-      - name: Bundle Claude Code plugin
-        shell: bash
+      - name: Build Claude Code release assets
         env:
           RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
-        run: |
-          npm run build:claude
-          cd dist/claude-code
-          zip -qr "../picm-claude-code-${RELEASE_TAG#v}.zip" .
+        run: node scripts/claude-release.mjs build "$GITHUB_REPOSITORY" "$RELEASE_TAG"
 
       - name: Resolve release app identity
         id: release-app-user
@@ -98,14 +94,23 @@ jobs:
             "refs/tags/$RELEASE_TAG"
 
       - name: Create GitHub Release
+        id: github-release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
           NOTES_FILE: ${{ runner.temp }}/release-notes.md
-        run: gh release create "$RELEASE_TAG" dist/picm-claude-code-*.zip --verify-tag --title "$RELEASE_TAG" --notes-file "$NOTES_FILE"
+        run: |
+          gh release create "$RELEASE_TAG" "dist/picm-claude-code-${RELEASE_TAG#v}.zip" dist/marketplace.json \
+            --verify-tag --title "$RELEASE_TAG" --notes-file "$NOTES_FILE"
+
+      - name: Publish Claude Code marketplace
+        env:
+          RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
+        run: node scripts/claude-release.mjs publish "$GITHUB_REPOSITORY" "$RELEASE_TAG"
 
       - name: Dispatch trusted npm publisher
+        if: ${{ !cancelled() && steps.github-release.outcome == 'success' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -120,4 +125,4 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
           RELEASE_BUMP: ${{ steps.prepare.outputs.bump }}
-        run: echo "Created $RELEASE_TAG ($RELEASE_BUMP) and dispatched trusted npm publishing." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Created $RELEASE_TAG ($RELEASE_BUMP), published the Claude marketplace, and dispatched trusted npm publishing." >> "$GITHUB_STEP_SUMMARY"

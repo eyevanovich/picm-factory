@@ -1,34 +1,61 @@
 # PiCM Factory for Claude Code
 
-The build embeds the common contract, Claude instructions, and selected primary procedure into each command's `SKILL.md`. Optimization also includes the required redundancy review from its canonical source. Other supporting references and templates remain separate and load only when needed. All behavioral text comes from canonical shared or host sources, not hand-maintained copies.
+## Install from the marketplace
 
-This adapter is bundled with shared PiCM guidance, templates, and a dependency-free settings helper. Node 24 or newer is required for settings operations. Use Claude Code 2.1.277 or newer with Project instructions configured for native `AGENTS.md` loading; older versions aren't supported for automatic instruction loading. After upgrading, start a new session if **Project instructions** is missing from `/config`. Verify the loaded `AGENTS.md` in `/memory`; manual file inspection by a command isn't proof of automatic loading.
+Use Claude Code 2.1.281 or newer. Make sure Node.js 24 or newer is available as `node` for the bundled helpers.
 
-`AGENTS.md` is canonical at root and nested boundaries. Adoption proposes migration if only `CLAUDE.md` exists. When both exist, it proposes reconciliation without discarding instructions: legacy-file precedence can prevent native loading until the agreed migration is complete. No compatibility shim is generated; migration edits wait for sign-off.
+Inside Claude Code, run:
 
-## Build and load
-
-From the repository root:
-
-```bash
-npm ci
-npm run build:claude
-claude --plugin-dir /absolute/path/to/picm-factory/dist/claude-code
+```text
+/plugin install picm-factory --marketplace eyevanovich/picm-factory#claude-marketplace
 ```
 
-Start Claude from the workspace you want to work on, not from the bundle directory. Use an absolute plugin path.
+Confirm the marketplace and install the plugin. The marketplace is available once the first marketplace-enabled release is published. Open Claude in your workspace and run `/picm-factory:help`. Try `/picm-factory:new` for a new workspace or `/picm-factory:adopt` for an existing one. Use `/picm-factory:maintain` or `/picm-factory:optimize` to improve existing guidance.
 
-Run `/picm-factory:help`, then `/picm-factory:new` or `/picm-factory:adopt coding` as appropriate. Other commands are `/picm-factory:maintain` and `/picm-factory:optimize`. These commands require explicit invocation; ordinary PiCM discussion doesn't launch a workflow.
+To update manually, run these commands in your shell, then restart Claude:
 
-Only load the generated bundle. The source `claude-code/` directory isn't independently installable.
+```bash
+claude plugin marketplace update picm
+claude plugin update picm-factory@picm
+```
 
-## Release bundles
+## Project instructions
 
-Releases produced by the updated release workflow attach `picm-claude-code-VERSION.zip`. Older releases have no Claude bundle.
+Claude reads `AGENTS.md` by default unless a project `CLAUDE.md` or `CLAUDE.local.md` takes precedence. If your instructions aren't loading, see [how Claude chooses which files to read](https://code.claude.com/docs/en/memory#agents-md).
 
-Extract the archive into a stable trusted directory, then load that directory with `claude --plugin-dir /absolute/path/to/extracted-plugin`. The extracted directory must contain `.claude-plugin/plugin.json`, `skills/`, and `shared/`. This flag loads the plugin for that session; it doesn't install a persistent marketplace entry or update it automatically. To update, extract a new release into a new directory and restart Claude using its path.
+If you already have a `CLAUDE.md`, PiCM adoption can propose how to migrate or reconcile your instructions. It waits for your sign-off before making changes.
+
+## Try the release ZIP without installing
+
+Download `picm-claude-code-VERSION.zip` from [GitHub Releases](https://github.com/eyevanovich/picm-factory/releases). From your workspace, launch Claude with the absolute path to the ZIP. You don't need to extract it:
+
+```bash
+claude --plugin-dir "/absolute/path/to/picm-claude-code-VERSION.zip"
+```
+
+This loads the plugin for that session only.
+
+## Build from source
+
+With Node.js 24 or newer, run these commands from the repository root:
+
+```bash
+npm ci --ignore-scripts
+npm run build:claude
+```
+
+Replace these paths with your workspace and checkout paths:
+
+```bash
+cd "/absolute/path/to/your/workspace"
+claude --plugin-dir "/absolute/path/to/picm-factory/dist/claude-code"
+```
+
+Load `dist/claude-code/`, not the source `claude-code/` directory.
 
 For interactive validation, follow the [Claude QA guide](https://github.com/eyevanovich/picm-factory/blob/main/docs/claude-code-qa.md) on an explicitly approved disposable target. Automated package checks aren't conversational QA.
+
+## Workspace helpers
 
 The optional `claude-code/read-document.ts` helper combines settings and policy checks with one named read (`.md`, `.js`, or root `package.json`) or, with `--list`, one directory's eligible immediate paths. The bundled `shared/picm-factory/references/named-document-read.md` describes supported Git workspaces and the trusted native Git bootstrap. These operations aren't prerequisites or access controls for ordinary tools.
 
