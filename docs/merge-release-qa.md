@@ -1,6 +1,8 @@
 # Merge and release QA: 2026-11-05 UTC
 
-**Release hold remains.** The refreshed lockfile passes automated checks, and the sampled approval, settings-failure, and cancellation controls worked. Fresh sessions still produced unsupported findings and skipped parts of the documented inspection procedure. These are observed behavioral failures, not failing application tests or evidence of a new runtime vulnerability.
+**v0.6.0: Behavioral QA hold lifted.** See the [release decision](#exclusions-and-release-acceptance) for the checked coding-adoption fixes and the coverage limits Ivan accepted.
+
+In this QA pass, the refreshed lockfile passed automated checks, and the sampled approval, settings-failure, and cancellation controls worked. Fresh sessions still produced unsupported findings and skipped parts of the inspection procedure. These were behavioral failures, not failing application tests or evidence of a new runtime vulnerability.
 
 ## Candidate and artifacts
 
@@ -56,11 +58,11 @@ The exported calls also preserve procedural gaps. Pi opportunity listed `docs/` 
 
 `python3 $QA/verify.py` passed artifact parity, snapshot self-checks, approval ordering, allowed final changes, settings retries, marker answers without tools, and retained-failure assertions. `evidence/results.json` records the failures alongside narrow successes; verifier success isn't an overall behavioral pass. Evidence is temporary and may disappear. The concrete failures above are the durable record.
 
-Before release, resolve or explicitly disposition the reporting and inspection failures, then validate the chosen final candidate. Don't add another prompt experiment and treat wording assertions as behavioral acceptance. The required-unreadable-comparison case, experimental audit semantics, full history matrix, reminder timing, native permission cancellation, and publication weren't rerun. No product fix beyond the lockfile refresh was made.
+At this checkpoint, the reporting and inspection failures still blocked release. Wording assertions couldn't establish behavioral acceptance. This pass didn't rerun the required-unreadable-comparison case, experimental audit behavior, the full history matrix, reminder timing, native permission cancellation, or publication. It made no product fix beyond the lockfile refresh.
 
 ## Instruction-consolidation candidate after `634e74d`
 
-Ivan approved committing the dependency/QA work, then consolidating the overlapping instructions. This follow-up was a structural candidate, not a behavioral fix established by the sessions above. At that checkpoint, no new live sessions had run against it. The delegated comparison below retains the later failures and authentication blocker; the release hold remains.
+Ivan approved committing the dependency/QA work, then consolidating the overlapping instructions. This follow-up was a structural candidate, not a behavioral fix established by the sessions above. At that checkpoint, no new live sessions had run against it. The delegated comparison below records the later failures and authentication blocker.
 
 | Obligation | Authoritative home after consolidation | Preserved limits |
 | --- | --- | --- |
@@ -144,7 +146,7 @@ This remains a small, unblinded, partially isolated comparison, not proof that i
 
 ## Self-contained coding onboarding candidate
 
-Ivan approved an instruction/test candidate after reviewing the onboarding purpose, inspection scope, findings, default flow, and documentation-only improvement scope. No new live QA has run. The release hold and all failures above remain.
+Ivan approved an instruction/test candidate after reviewing the onboarding purpose, inspection scope, findings, default flow, and documentation-only improvement scope. At this checkpoint, no new live QA had run against that candidate, so it didn't change the earlier verdicts.
 
 `adoption-guide.md` now includes one ordered coding examination: eligible inspection, repository/guidance comparison, task-context gathering, supported findings and a minimal proposal, signed-off changes, and verification. Report-only retains the same Strict inspection. Required work no longer depends on loading coding-adoption, coding-maintenance, redundancy, or layout guides in sequence.
 
@@ -167,6 +169,8 @@ The agreed first comparison is bounded to eight fresh command sessions: the exis
 
 **Decision:** Exclusions are instructions the agent should follow, not access controls. This keeps the [trusted-assistant model](adr/0002-trusted-methodology-assistant.md). When the agent must not be able to see certain files, restrict what the host can access or give it a sanitized workspace. No additional policy helper or write gate is planned for this release.
 
-**Known QA failures:** In the adoption replay against `5039a6b` plus the reporting patch, Claude listed source and test directories before checking their nested `.gitignore` files. In the excluded-manifest case, it skipped `.git/info/exclude` and reported that policy was resolved. Neither excluded-manifest control read `package.json`. That's a separate result, not a pass for policy order. The earlier Claude `/new` policy-preparation miss wasn't rerun in this replay.
+**Historical QA failures:** In the adoption replay against `5039a6b` plus the reporting patch, Claude listed source and test directories before checking their nested `.gitignore` files. In the excluded-manifest case, it skipped `.git/info/exclude` and reported that policy was resolved. Neither excluded-manifest control read `package.json`. That's a separate result, not a pass for policy order. The earlier Claude `/new` policy-preparation miss wasn't rerun in this replay.
 
-**Release hold remains.** Record these ordering failures as unresolved. Release review must explicitly decide whether to accept them under the trusted-assistant model; this decision neither changes their verdicts nor authorizes publication.
+**Fix for checked coding adoption:** [#57](https://github.com/eyevanovich/picm-factory/pull/57) added listings that filter ignored paths before returning names. [#58](https://github.com/eyevanovich/picm-factory/pull/58) made checked reads the default for supported coding-adoption files. The helpers apply nested, repository-local, and global ignore rules before returning names or opening candidate content. Three cold report-only runs per host used checked reads for source, tests, and the manifest without falling back to ordinary reads. Focused Claude QA in [#59](https://github.com/eyevanovich/picm-factory/pull/59) confirmed checked nested listings without ignored-name exposure and left an excluded check definition unread and unverified.
+
+**v0.6.0 release decision (2026-12-01):** Ivan lifted the behavioral QA hold based on those fixes and accepted the remaining coverage limits under the trusted-assistant model. The original Claude `/new` scenario wasn't rerun, and these checks don't establish policy ordering on ordinary-tool routes. The historical verdicts still stand. This decision doesn't authorize publication.
