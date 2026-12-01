@@ -85,7 +85,7 @@ test("release zip is self-contained outside the checkout with explicit-only comm
     assert.match(text, /Use canonical root\/nested `AGENTS.md`/);
     assert.match(text, /If status fails or is malformed, stop workspace discovery/);
     assert.match(text, /before opening candidate content or expanding into a directory's children, successfully read/i);
-    assert.match(text, /Stop the affected expansion and ask if a policy read fails/);
+    assert.match(text, /skip the affected scope/);
     assert.match(text, /Metadata checks or a successful inventory\/ignore-tool command don't prove/);
     assert.match(text, /Prior reports are leads, not independent evidence/);
     assert.match(text, /Maintainer-only routing and privacy exclusions don't establish Git-ignore status/);
@@ -133,8 +133,9 @@ test("release zip is self-contained outside the checkout with explicit-only comm
     assert.ok(text.indexOf("Wait for conversational sign-off") < text.indexOf("# Claude Code host adapter"));
     assert.ok(text.indexOf("# Claude Code host adapter") < procedure);
     assert.ok(procedure < text.indexOf("User arguments: $ARGUMENTS"));
-    assert.equal([...text.matchAll(/^# Redundancy review$/gm)].length, mode === "optimize" ? 1 : 0);
-    if (mode === "optimize") {
+    assert.equal([...text.matchAll(/^# Redundancy review$/gm)].length, ["maintain", "optimize"].includes(mode) ? 1 : 0);
+    assert.doesNotMatch(text, /picm_read_reference|<picm:/);
+    if (mode === "optimize" || mode === "maintain") {
       const source = "shared/picm-factory/references/redundancy-review.md";
       const redundancy = rebaseInstructionLinks(readFileSync(join(extracted, source), "utf8").trim(), source, "${CLAUDE_PLUGIN_ROOT}");
       assert.equal(text.split(redundancy).length - 1, 1);

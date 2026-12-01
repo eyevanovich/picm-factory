@@ -36,7 +36,7 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
   for (const root of [piRoot, claudeRoot]) {
     const guide = readFileSync(join(root, "shared/picm-factory/references/named-document-read.md"), "utf8");
     assert.match(guide, /isn't a workflow-wide gate/);
-    assert.match(guide, /even the named document/);
+    assert.match(guide, /Personal Git settings/);
     assert.doesNotMatch(readFileSync(join(root, "shared/picm-factory/templates/root-agents.md"), "utf8"), /picm_read_document|read-document\.ts/);
   }
   async function parity(input = request) {
@@ -83,12 +83,12 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
   writeFileSync(managedIgnore, "guide.md\n");
   symlinkSync(managedConfig, globalConfig);
   symlinkSync(managedIgnore, globalIgnore);
-  assert.equal((await parity()).code, "READ_EXCLUDED");
+  assert.equal((await parity()).ok, true);
   writeFileSync(managedIgnore, "# POLICY_MARKER\n");
   assert.equal((await parity()).ok, true);
   unlinkSync(globalIgnore);
   symlinkSync(join(f.root, "guide.md"), globalIgnore);
-  assert.equal((await parity()).code, "READ_UNSUPPORTED_CONFIGURATION");
+  assert.equal((await parity()).ok, true);
   unlinkSync(globalIgnore); unlinkSync(globalConfig);
   f.put("docs/guide.md", "資料\n");
   assert.equal((await parity({ path: "docs/guide.md" })).ok, true);
@@ -100,7 +100,7 @@ test("extracted Pi and Claude named readers agree on the same synthetic fixtures
   assert.equal((await parity({ path: "docs/guide.md" })).code, "READ_EXCLUDED");
   f.put("docs/.gitignore", "# nested\n");
   writeFileSync(join(f.home, ".config/git/ignore"), "guide.md\n");
-  assert.equal((await parity()).code, "READ_EXCLUDED");
+  assert.equal((await parity()).ok, true);
   writeFileSync(join(f.home, ".config/git/ignore"), "# global\n");
   f.put(".picm/config.json", JSON.stringify({ opaque: "CONFIG_MARKER", privacy: { excludedPaths: ["guide.md"] } }));
   assert.equal((await parity()).code, "READ_EXCLUDED");

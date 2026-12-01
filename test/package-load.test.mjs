@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -13,7 +13,10 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
   const [packed] = JSON.parse(execFileSync("npm", [
     "pack", "--ignore-scripts", "--json", "--pack-destination", cwd,
   ], { encoding: "utf8" }));
-  const packageRoot = join(cwd, "node_modules", "@eyevanovich", "picm-factory");
+  const gitEnv = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  execFileSync("git", ["init", "-q", "--template=", cwd], { env: gitEnv });
+  writeFileSync(join(cwd, ".gitignore"), "/.pi/\n");
+  const packageRoot = join(cwd, ".pi", "npm", "node_modules", "@eyevanovich", "picm-factory");
   mkdirSync(packageRoot, { recursive: true });
   execFileSync("tar", ["-xzf", join(cwd, packed.filename), "-C", packageRoot, "--strip-components=1"]);
 
@@ -24,7 +27,7 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
   assert.ok(readFileSync(join(packageRoot, "shared/picm-factory/CONTRACT.md"), "utf8").includes("Wait for conversational sign-off"));
   const rootTemplate = readFileSync(join(packageRoot, "shared/picm-factory/templates/root-agents.md"), "utf8");
   assert.match(rootTemplate, /before opening candidate content or expanding into a directory's children, successfully read/i);
-  assert.match(rootTemplate, /Stop the affected expansion and ask if a policy read fails/);
+  assert.match(rootTemplate, /skip the affected scope/);
   assert.equal(existsSync(join(packageRoot, "dist")), false);
   const result = await discoverAndLoadExtensions(manifest.pi.extensions.map((path) =>
     join(packageRoot, path)), cwd, join(cwd, "agent"));
@@ -35,8 +38,26 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
     "picm-adopt", "picm-help", "picm-maintain", "picm-new", "picm-optimize",
   ]);
   assert.deepEqual([...extension.tools.keys()].sort(), [
-    "picm_decision", "picm_evidence_report", "picm_list_eligible_paths", "picm_maintenance_policy", "picm_read_document", "picm_settings",
+    "picm_decision", "picm_evidence_report", "picm_list_eligible_paths", "picm_maintenance_policy", "picm_read_document", "picm_read_reference", "picm_settings",
   ]);
+  const path = ".pi/npm/node_modules/@eyevanovich/picm-factory/shared/picm-factory/references/coding-maintenance-rubric.md";
+  execFileSync("git", ["-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "-q", "--", path], { cwd, env: gitEnv });
+  const workspaceRead = await extension.tools.get("picm_read_document").definition.execute(
+    "read", { path }, undefined, undefined, { cwd: realpathSync(cwd) },
+  );
+  assert.equal(workspaceRead.details.code, "READ_INVALID_PATH");
+  const references = extension.tools.get("picm_read_reference").definition;
+  async function reference(name) {
+    const result = await references.execute("reference", { name }, undefined, undefined, { cwd });
+    return result.content[0].text;
+  }
+  writeFileSync(join(cwd, "coding-maintenance-rubric.md"), "workspace shadow");
+  assert.match(await reference("coding-maintenance-rubric.md"), /Coding cold-agent walk/);
+  assert.match(await reference("coding-maintenance-rubric.md"), /picm:adoption-guide\.md#coding-onboarding/);
+  assert.match(await reference("root-agents.md"), /# Project instructions/);
+  for (const name of ["../AGENTS.md", "/tmp/guide.md", ".pi/settings.md", "README.md", "constructor"]) {
+    await assert.rejects(reference(name), { message: "Unknown PiCM reference name." });
+  }
   const prompts = {};
   const installedRoot = realpathSync(packageRoot);
   result.runtime.sendMessage = (message, options) => {
@@ -60,10 +81,11 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
     assert.ok(prompt.includes(`Mode: ${mode}`));
     assert.doesNotMatch(prompt, /Load the picm-factory skill|## Mode routing/);
     assert.equal(prompt.includes(resolve(".")), false, "prompt depends on source checkout");
-    assert.equal([...prompt.matchAll(/^# Redundancy review$/gm)].length, mode === "optimize" ? 1 : 0);
+    assert.equal(prompt.includes(installedRoot), false, "prompt contains raw package paths");
+    assert.equal([...prompt.matchAll(/^# Redundancy review$/gm)].length, ["maintain", "optimize"].includes(mode) ? 1 : 0);
     if (mode === "adopt") {
       const source = "shared/picm-factory/references/adoption-guide.md";
-      const procedure = rebaseInstructionLinks(readFileSync(join(installedRoot, source), "utf8").trim(), source, installedRoot);
+      const procedure = rebaseInstructionLinks(readFileSync(join(installedRoot, source), "utf8").trim(), source, "picm:");
       assert.equal(prompt.split(procedure).length - 1, 1);
       assert.match(prompt, /source contents, a representative test body, and the authoritative check definition/);
       assert.match(prompt, /required read or comparison is blocked or unperformed, say coverage is incomplete/);
@@ -71,19 +93,23 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
     }
     if (mode === "optimize") {
       const source = "shared/picm-factory/references/redundancy-review.md";
-      const redundancy = rebaseInstructionLinks(readFileSync(join(installedRoot, source), "utf8").trim(), source, installedRoot);
+      const redundancy = rebaseInstructionLinks(readFileSync(join(installedRoot, source), "utf8").trim(), source, "picm:");
       assert.equal(prompt.split(redundancy).length - 1, 1);
       assert.ok(prompt.indexOf("# Documentation optimization") < prompt.indexOf("\n# Redundancy review\n"));
     }
     assert.doesNotMatch(prompt, /^# Experimental optimization evidence report$/m);
     for (const [, target] of prompt.matchAll(/\]\(<([^<>\n]+\.md)(?:#[^<>\n]*)?>\)/g)) {
-      assert.ok(target.startsWith(`${installedRoot}/`), target);
-      assert.ok(existsSync(target), target);
+      assert.match(target, /^picm:[\w-]+\.md$/);
+      assert.ok((await reference(target.slice("picm:".length))).length > 0);
     }
   }
+  const target = join(installedRoot, "shared/picm-factory/templates/root-agents.md");
+  unlinkSync(target);
+  symlinkSync(join(cwd, "coding-maintenance-rubric.md"), target);
+  await assert.rejects(reference("root-agents.md"), { message: "The bundled PiCM reference is unavailable." });
   for (const mode of ["maintain", "optimize"]) {
-    assert.ok(prompts[mode].includes(`${installedRoot}/shared/picm-factory/references/session-retrospective.md`));
-    assert.ok(prompts[mode].includes(`${installedRoot}/pi/session-history.md`));
+    assert.ok(prompts[mode].includes("picm:session-retrospective.md"));
+    assert.ok(prompts[mode].includes("picm:session-history.md"));
     assert.match(prompts[mode], /Documentation only triggers no history discovery/);
     assert.doesNotMatch(prompts[mode], /^# Session retrospective$|PI_SESSION_FILE/m);
   }

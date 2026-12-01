@@ -2,6 +2,11 @@
 
 All notable changes to PiCM Factory will be documented here.
 
+## Unreleased
+
+- Maintenance includes the required redundancy guide in both hosts. Pi reads optional guides and templates by package name without opening `.pi/` as workspace content.
+- PiCM discovery now uses repository-local ignore rules. Personal Git includes no longer block listing or reading. Files hidden only by system or personal ignore rules need a repository rule or PiCM privacy exclusion to stay out of discovery.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

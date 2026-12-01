@@ -7,12 +7,12 @@ import { composeModeInstructions, MODE_GUIDES, rebaseInstructionLinks } from "..
 const read = (file) => readFileSync(resolve(file), "utf8").trim();
 
 test("each mode includes its contract, host rules, primary procedure, and required inline references in order", () => {
-  for (const [hostFile, resourceRoot] of [["pi/HOST.md", "/installed package"], ["claude-code/HOST.md", "${CLAUDE_PLUGIN_ROOT}"]]) {
+  for (const [hostFile, resourceRoot] of [["pi/HOST.md", "picm:"], ["claude-code/HOST.md", "${CLAUDE_PLUGIN_ROOT}"]]) {
     for (const [mode, guide] of Object.entries(MODE_GUIDES)) {
       const output = composeModeInstructions({ mode, hostFile, resourceRoot });
       let previous = -1;
       for (const source of ["shared/picm-factory/CONTRACT.md", hostFile, `shared/picm-factory/references/${guide}`,
-        ...(mode === "optimize" ? ["shared/picm-factory/references/redundancy-review.md"] : [])]) {
+        ...(["maintain", "optimize"].includes(mode) ? ["shared/picm-factory/references/redundancy-review.md"] : [])]) {
         const section = rebaseInstructionLinks(read(source), source, resourceRoot);
         assert.equal(output.split(section).length - 1, 1, `${mode}: ${source}`);
         const index = output.indexOf(section);
@@ -63,7 +63,7 @@ test("each mode includes its contract, host rules, primary procedure, and requir
         assert.match(output, /reading a check definition doesn't establish that it passed/);
         assert.doesNotMatch(output, /The helper report is the required audit|The report owns named source coverage|For each omission, declare blocksVerificationOf/);
       }
-      assert.equal([...output.matchAll(/^# Redundancy review$/gm)].length, mode === "optimize" ? 1 : 0);
+      assert.equal([...output.matchAll(/^# Redundancy review$/gm)].length, ["maintain", "optimize"].includes(mode) ? 1 : 0);
       assert.doesNotMatch(output, /^# (?:Coding adoption(?: detail)?|Layout profiles and first runs|Session retrospective|Session history|Experimental optimization evidence report)$/m);
       assert.doesNotMatch(output, /PI_SESSION_FILE|CLAUDE_CODE_PROJECT_DIR_NAME/);
     }

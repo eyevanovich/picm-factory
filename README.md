@@ -95,7 +95,9 @@ PiCM Factory is conservative by design:
 - **Behavior and efficiency through guidance.** Maintain keeps guidance aligned and current; optimize improves the approach, including unwanted behavior and unnecessary context/token or tool use. Optimization edits documentation only, records explicitly agreed behavioral corrections, and preserves required safeguards. Neither command implicitly implements or executes integrations; tooling changes are separate follow-ups. No semantic equivalence or unmeasured token savings are claimed.
 - **Optional session evidence.** Both maintain and optimize offer documentation only, this session, recent sessions, or both. When requested, the agent locates available local history for the current workspace, reports coverage, and adapts to the work represented—not just coding. Session access still respects privacy boundaries. Maintenance-integrated optimization reuses the selected evidence and findings.
 
-Both hosts offer a [named reader](shared/picm-factory/references/named-document-read.md) for `.md`, `.js`, and root `package.json` in supported Git workspaces. It combines settings and policy checks with one bounded read; it isn't a workflow prerequisite or a sandbox.
+Maintenance includes the required redundancy guide on both hosts. Pi loads optional package guides and templates by name; workspace discovery doesn't need access to `.pi/`. Claude reads optional guides from its plugin.
+
+Both hosts offer a [named reader](shared/picm-factory/references/named-document-read.md) for `.md`, `.js`, and root `package.json` in supported Git workspaces. Discovery uses repo-local ignore rules, not personal Git settings. To keep a personally ignored file out of PiCM, add a repository rule or a PiCM privacy exclusion. The reader combines settings and policy checks with one bounded read; it isn't a workflow prerequisite or a sandbox.
 
 `.pi/` configures project-local Pi resources. `.picm/` holds small PiCM metadata and reports; it is maintainer-only context, not normal workflow context.
 

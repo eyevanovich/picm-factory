@@ -40,8 +40,8 @@ test("shared-contract routing avoids lossy tabular compression", () => {
 test("scope and completion criteria cover the observed QA gaps", () => {
   const skill = read("CONTRACT.md");
   assert.match(skill, /Keep discovery inside that scope/);
-  assert.match(skill, /exact ancestor\/global ignore-policy locations/);
-  assert.match(skill, /If policy can't be resolved safely, ask/);
+  assert.match(skill, /Resolve discovery policy only inside the repository tree/);
+  assert.match(skill, /skip the affected scope/);
   assert.match(skill, /workspace read-first prerequisites are subject to this eligibility check/);
   assert.match(read("templates/root-agents.md"), /Apply these boundaries before every read-first route/);
   assert.match(read("references/adoption-guide.md"), /Completion includes an optional initial maintenance offer/);

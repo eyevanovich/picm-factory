@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { constants, type Stats } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, join, parse, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createMaintenanceConfigStore } from "./maintenance-config-store.ts";
 import { normalizePrivacyExcludedPaths, privacyPathMatches } from "./privacy-policy.ts";
 import { codedError, errorCode } from "./errors.ts";
@@ -96,7 +96,6 @@ async function workspaceOperation(root: string, input: unknown, list: boolean, s
     if (typeof root !== "string" || !isAbsolute(root) || /[\x00-\x1f\x7f]/.test(root) || resolve(root) !== await realpath(root)) fail("READ_INVALID_PATH");
     root = resolve(root);
     const snapshots = new Map<string, Stats | null>();
-    const sourceResolutions = new Map<string, string>();
     async function remember(path: string) {
       signal?.throwIfAborted();
       const info = await optionalStat(path);
@@ -109,24 +108,20 @@ async function workspaceOperation(root: string, input: unknown, list: boolean, s
         signal?.throwIfAborted();
         if (!same(before, await optionalStat(path))) fail("READ_CHANGED");
       }
-      for (const [path, canonical] of sourceResolutions) {
-        signal?.throwIfAborted();
-        try {
-          if (await realpath(path) !== canonical) fail("READ_CHANGED");
-        } catch { fail("READ_CHANGED"); }
-      }
     }
-    async function noLinks(path: string, code: string) {
+    async function noLinks(path: string, code: string, optional = false): Promise<boolean> {
       const parent = dirname(path);
-      if (parent !== path) await noLinks(parent, code);
+      if (parent !== path && !await noLinks(parent, code, optional)) return false;
       const info = await remember(path);
-      if (!info || info.isSymbolicLink() || (path !== parse(path).root && !info.isDirectory())) fail(code);
+      if (optional && !info) return false;
+      if (!info?.isDirectory()) fail(code);
+      return true;
     }
     async function boundedFile(path: string, limit: number, code: string, optional = false) {
+      if (!await noLinks(dirname(path), code, optional)) return null;
       const before = await remember(path);
       if (!before && optional) return null;
       if (!before?.isFile() || before.nlink !== 1) fail(code);
-      await noLinks(dirname(path), code);
       const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         if (!same(before, await handle.stat())) fail("READ_CHANGED");
@@ -174,82 +169,64 @@ async function workspaceOperation(root: string, input: unknown, list: boolean, s
       directories.push(directory);
     }
 
-    stage = "READ_UNSUPPORTED_CONFIGURATION";
-    const overrides = /^(?:GIT_CONFIG(?:_.*)?|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_CEILING_DIRECTORIES|GIT_DISCOVERY_ACROSS_FILESYSTEM|GIT_NAMESPACE|GIT_EXEC_PATH|RIPGREP_CONFIG_PATH)$/;
-    if (Object.keys(process.env).some((key) => overrides.test(key))) fail(stage);
-    // Only execution/location variables reach Git; tracing and credential environment don't.
-    const env: NodeJS.ProcessEnv = { GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" };
-    for (const key of ["PATH", "HOME", "XDG_CONFIG_HOME", "SYSTEMROOT"]) {
-      if (process.env[key] !== undefined) env[key] = process.env[key];
-    }
-    if (!env.HOME || !isAbsolute(env.HOME) || (env.XDG_CONFIG_HOME && !isAbsolute(env.XDG_CONFIG_HOME))) fail(stage);
-    async function git(args: string[], absent = false, stdin?: string): Promise<{ output: string; status: number }> {
+    const env = {
+      PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0",
+    };
+    let excludesFile = "/dev/null";
+    async function git(args: string[], absent = false, stdin?: string | Buffer, configOnly = false): Promise<{ output: string; status: number }> {
       signal?.throwIfAborted();
       return new Promise((done, reject) => {
-        const child = execFile("git", ["--no-pager", "--no-optional-locks", ...args], {
-          cwd: root, env, signal, timeout: 5000, killSignal: "SIGKILL", maxBuffer: 1048576, encoding: "buffer",
+        const prefix = configOnly ? ["--git-dir=/dev/null"] : [`--git-dir=${join(root, ".git")}`, "-c", `core.excludesFile=${excludesFile}`];
+        const child = execFile("git", ["--no-pager", "--no-optional-locks", ...prefix, ...args], {
+          cwd: configOnly ? "/" : root, env, signal, timeout: 5000, killSignal: "SIGKILL", maxBuffer: 1048576, encoding: "buffer",
         }, (error, stdout, stderr) => {
-          if ((list && stderr.length) || (error && !(absent && error.code === 1))) {
+          if (stderr.length || (error && !(absent && error.code === 1))) {
             reject(codedError(stage, messages[stage])); return;
           }
           try {
             done({ output: new TextDecoder("utf-8", { fatal: true }).decode(stdout), status: error ? 1 : 0 });
           } catch { reject(codedError(stage, messages[stage])); }
         });
+        child.stdin?.on("error", () => reject(codedError(stage, messages[stage])));
         child.stdin?.end(stdin);
       });
     }
-    // Trusted bootstrap: native Git can read unsupported sources before we reject them.
-    const system = (await git(["var", "GIT_CONFIG_SYSTEM"])).output.replace(/\n$/, "").split("\n");
-    const global = (await git(["var", "GIT_CONFIG_GLOBAL"])).output.replace(/\n$/, "").split("\n");
-    if (system.length !== 1 || global.length !== 2) fail(stage);
     stage = "READ_POLICY_FAILED";
     let policyBytes = 0;
-    const inWorkspace = (path: string) => privacyPathMatches(root.normalize("NFC").toLowerCase(), path.normalize("NFC").toLowerCase());
-    async function policy(path: string, externalSource = false): Promise<void> {
-      if (!isAbsolute(path) || /[\x00-\x1f\x7f]/.test(path)) fail("READ_UNSUPPORTED_CONFIGURATION");
-      if (resolve(path).normalize("NFC").toLowerCase() === candidate.normalize("NFC").toLowerCase()) fail("READ_UNSUPPORTED_CONFIGURATION");
-      if (externalSource && await remember(path)) {
-        for (let parent = dirname(path); ; parent = dirname(parent)) {
-          await remember(parent);
-          if (parent === dirname(parent)) break;
-        }
-        const canonical = await realpath(path);
-        if (list && inWorkspace(canonical)) fail("READ_UNSUPPORTED_CONFIGURATION");
-        if (sourceResolutions.has(path) && sourceResolutions.get(path) !== canonical) fail("READ_CHANGED");
-        sourceResolutions.set(path, canonical);
-        if (canonical !== path) return policy(canonical);
-      }
+    async function policy(path: string) {
+      if (path.normalize("NFC").toLowerCase() === candidate.normalize("NFC").toLowerCase()) fail("READ_UNSUPPORTED_CONFIGURATION");
       const bytes = await boundedFile(path, POLICY_LIMIT, "READ_POLICY_FAILED", true);
       policyBytes += bytes?.length ?? 0;
       if (policyBytes > 1048576) fail("READ_POLICY_FAILED");
+      return bytes;
     }
-    for (const path of [...system, ...global]) await policy(path, true);
-    await policy(join(root, ".git/config"));
+    const config = await policy(join(root, ".git/config"));
     stage = "READ_UNSUPPORTED_CONFIGURATION";
-    const keys = (await git(["config", "--no-includes", "--null", "--name-only", "--list"])).output.split("\0");
-    if (keys.some((key) => key === "include.path" || /^includeif\..*\.path$/.test(key)
+    // Parse the checked bytes without repository discovery or following includes.
+    const configArgs = ["config", "--file", "-", "--no-includes", "--null"];
+    const keys = (await git([...configArgs, "--name-only", "--list"], false, config ?? "", true)).output.split("\0");
+    if (keys.some((key) => key === "include.path" || /^includeif\..*\.path$/s.test(key)
       || ["core.worktree", "extensions.worktreeconfig"].includes(key.toLowerCase()))) fail(stage);
-    if ((await git(["rev-parse", "--show-toplevel"])).output.replace(/\n$/, "") !== root
-      || (await git(["rev-parse", "--absolute-git-dir"])).output.replace(/\n$/, "") !== join(root, ".git")
-      || (await git(["rev-parse", "--is-bare-repository"])).output.trim() !== "false") fail("READ_UNSUPPORTED_WORKSPACE");
-    const configured = await git(["config", "--no-includes", "--null", "--path", "--get", "core.excludesfile"], true);
-    let globalExclude: string | undefined;
+    const configured = await git([...configArgs, "--get", "core.excludesfile"], true, config ?? "", true);
     if (configured.status === 0) {
       if (!configured.output.endsWith("\0")) fail(stage);
       const value = configured.output.slice(0, -1);
-      if (value) globalExclude = resolve(root, value);
-    } else {
-      const home = env.XDG_CONFIG_HOME || (env.HOME ? join(env.HOME, ".config") : undefined);
-      if (!home || !isAbsolute(home)) fail(stage);
-      globalExclude = join(home, "git/ignore");
+      if (/[\x00-\x1f\x7f]/.test(value)) fail(stage);
+      if (value && !value.startsWith("~") && !value.startsWith("%(prefix)/")) {
+        const path = resolve(root, value);
+        if (!privacyPathMatches(root, path) && privacyPathMatches(root.normalize("NFC").toLowerCase(), path.normalize("NFC").toLowerCase())) fail(stage);
+        if (privacyPathMatches(root, path)) {
+          if (list) fail(stage);
+          excludesFile = path;
+        }
+      }
     }
-    const additional = new Set(directories);
-    for (let parent = dirname(root); ; parent = dirname(parent)) {
-      additional.add(parent);
-      if (parent === dirname(parent)) break;
-    }
-    for (const directory of additional) {
+    await revalidate();
+    if ((await git(["rev-parse", "--show-toplevel"])).output.replace(/\n$/, "") !== root
+      || (await git(["rev-parse", "--absolute-git-dir"])).output.replace(/\n$/, "") !== join(root, ".git")
+      || (await git(["rev-parse", "--is-bare-repository"])).output.trim() !== "false") fail("READ_UNSUPPORTED_WORKSPACE");
+    for (const directory of directories) {
       for (const basename of [".ignore", ".rgignore"]) {
         if (await remember(join(directory, basename))) fail(stage);
       }
@@ -257,11 +234,7 @@ async function workspaceOperation(root: string, input: unknown, list: boolean, s
     stage = "READ_POLICY_FAILED";
     for (const directory of directories) await policy(join(directory, ".gitignore"));
     await policy(join(root, ".git/info/exclude"));
-    if (globalExclude) {
-      const external = !inWorkspace(globalExclude);
-      if (list && !external) fail("READ_UNSUPPORTED_CONFIGURATION");
-      await policy(globalExclude, external);
-    }
+    if (excludesFile !== "/dev/null") await policy(excludesFile);
     async function checkIgnore(paths: string[]) {
       if (!paths.length) return new Set<string>();
       const result = await git(["check-ignore", "--no-index", "--stdin", "-z"], true, `${paths.join("\0")}\0`);
