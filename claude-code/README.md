@@ -2,7 +2,7 @@
 
 ## Install from the marketplace
 
-Use Claude Code 2.1.281 or newer for this walkthrough. Make sure Node.js 24 or newer is available as `node` for the bundled helpers.
+Use Claude Code 2.1.281 or newer. Make sure Node.js 24 or newer is available as `node` for the bundled helpers.
 
 Inside Claude Code, run:
 
@@ -19,11 +19,11 @@ claude plugin marketplace update picm
 claude plugin update picm-factory@picm
 ```
 
-## Verify project instructions
+## Project instructions
 
-In `/config`, check **Project instructions**. Choose `claude-md-or-agents-md` when you only use `AGENTS.md`, or `claude-md-and-agents-md` to load both instruction files. Run `/memory` and check that your project's `AGENTS.md` is listed. If the setting or file is missing, see [Anthropic's guide to `AGENTS.md` loading](https://code.claude.com/docs/en/memory#agents-md).
+Claude reads `AGENTS.md` by default unless a project `CLAUDE.md` or `CLAUDE.local.md` takes precedence. If your instructions aren't loading, see [how Claude chooses which files to read](https://code.claude.com/docs/en/memory#agents-md).
 
-PiCM uses `AGENTS.md` at the project root and in nested folders. Adoption proposes migration when only `CLAUDE.md` exists, or reconciliation when both files exist. PiCM waits for your sign-off before editing and doesn't generate an import shim.
+If you already have a `CLAUDE.md`, PiCM adoption can propose how to migrate or reconcile your instructions. It waits for your sign-off before making changes.
 
 ## Try the release ZIP without installing
 
