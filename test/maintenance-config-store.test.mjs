@@ -126,7 +126,7 @@ test("rejects malformed or outside privacy exclusions", async (t) => {
 test("does not create a config for absent manual policy", async (t) => {
   const { cwd } = await repository(t);
   const store = createMaintenanceConfigStore({ cwd });
-  assert.deepEqual(await store.updateMaintenance(undefined), { ok: true, changed: false, exists: false, maintenance: undefined });
+  assert.deepEqual(await store.updateMaintenance(undefined), { ok: true, changed: false, exists: false, maintenance: undefined, snoozedUntil: undefined });
   await assert.rejects(fs.access(join(cwd, ".picm/config.json")));
 });
 
@@ -336,6 +336,21 @@ test("pre-publication cancellation reports a potentially retained new directory"
   assert.deepEqual(await fs.readdir(join(cwd, ".picm")), []);
 });
 
+test("first completion creates minimal state; stale completion cannot overwrite it without a policy", async (t) => {
+  const { cwd } = await repository(t);
+  const store = createMaintenanceConfigStore({ cwd });
+  const initial = await store.read();
+  const saved = "2026-02-01T00:00:00.000Z";
+  const first = await store.recordCompletion(initial, saved);
+  assert.equal(first.committed, true);
+  assert.deepEqual(JSON.parse(await fs.readFile(store.configPath, "utf8")), {
+    version: 1, generatedBy: "picm-factory", lastCompletedAt: saved,
+  });
+  const stale = await store.recordCompletion(initial, "2026-01-30T00:00:00.000Z");
+  assert.equal(stale.conflict, true);
+  assert.equal((await store.read()).lastCompletedAt, saved);
+});
+
 test("two concurrent cycle completions atomically allow one update", async (t) => {
   const { cwd } = await repository(t);
   const due = createPolicy({ mode: "nudge", intervalValue: 1, intervalUnit: "days", now: "2026-01-01T00:00:00.000Z" });
@@ -352,11 +367,11 @@ test("two concurrent cycle completions atomically allow one update", async (t) =
   const controllers = stores.map((store) => createMaintenanceController({
     store: {
       ...store,
-      async compareAndUpdateMaintenance(expected, next) {
+      async recordCompletion(expected, next) {
         arrivals += 1;
         if (arrivals === 2) release();
         await barrier;
-        return store.compareAndUpdateMaintenance(expected, next);
+        return store.recordCompletion(expected, next);
       },
     },
     now: () => new Date("2026-01-02T00:00:00.000Z"),
@@ -420,8 +435,11 @@ test("cycle completion cancellation during rename keeps the committed policy", a
   assert.equal(result.ok, true);
   assert.equal(result.changed, true);
   assert.equal(result.committed, true);
-  assert.equal(result.maintenance.lastCycleAt, "2026-02-01T00:00:00.000Z");
-  assert.deepEqual(JSON.parse(await fs.readFile(path, "utf8")).maintenance, result.maintenance);
+  const persisted = JSON.parse(await fs.readFile(path, "utf8"));
+  assert.deepEqual(persisted.maintenance, result.maintenance);
+  assert.equal(persisted.lastCompletedAt, "2026-02-01T00:00:00.000Z");
+  assert.equal(result.maintenance.lastCycleAt, persisted.lastCompletedAt);
+  assert.equal(result.maintenance.nextDueAt, "2026-03-01T00:00:00.000Z");
   assert.equal(renames, 1);
   assert.deepEqual(await fs.readdir(join(cwd, ".picm")), ["config.json"]);
 });

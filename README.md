@@ -82,7 +82,7 @@ A later interactive `/picm-maintain` run lets you choose a one-run depth with St
 - Strict (recommended): broader systematic coverage across declared roots and mapped contexts; higher cost.
 - Balanced: representative coverage of major boundaries and one coding path; lower cost.
 
-PiCM Factory can record optional maintenance reminders in `.picm/config.json`. Only Pi offers reminders at startup. A due reminder offers maintenance in an interactive session; it never starts work on its own.
+PiCM can save the last completed pass in `.picm/config.json` even when reminders are off. Maintenance status reports that time separately from reminder settings; changing the schedule doesn't count as completing work. Only Pi offers reminders at startup. Dismiss a due reminder for the session, or snooze it for one day or one week across restarts. Recording a completed pass, including a manually started one, clears the snooze and restarts the normal interval. The reminder never starts work on its own.
 
 ## Safety model
 

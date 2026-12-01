@@ -1,7 +1,8 @@
 import {
   createPolicy,
+  calculateNextDue,
   isDue,
-  resetPolicy,
+  canonicalNow,
   validatePolicy,
 } from "./maintenance-policy.ts";
 
@@ -11,7 +12,7 @@ import type { PolicyOptions, ScheduledMaintenancePolicy } from "./maintenance-po
 
 type StartupProbe = ConfigFailure |
   { ok: true; action: "none"; reason: string } |
-  { ok: true; action: "due"; dueKey: string; maintenance: ScheduledMaintenancePolicy };
+  { ok: true; action: "due"; dueKey: string; maintenance: ScheduledMaintenancePolicy; snoozedUntil?: string };
 
 function failed(error: unknown): ConfigFailure {
   return {
@@ -22,7 +23,7 @@ function failed(error: unknown): ConfigFailure {
 }
 
 export function createMaintenanceController({ store: configuredStore, now = () => new Date() }: {
-  store?: Pick<ReturnType<typeof createMaintenanceConfigStore>, "read" | "compareAndUpdateMaintenance">;
+  store?: Pick<ReturnType<typeof createMaintenanceConfigStore>, "read" | "recordCompletion" | "snoozeReminder">;
   now?: () => Date | string | number;
 } = {}) {
   if (!configuredStore) throw new Error("Maintenance controller requires a config store");
@@ -46,7 +47,9 @@ export function createMaintenanceController({ store: configuredStore, now = () =
     return {
       ok: true,
       exists: result.exists,
-      maintenance: result.maintenance,
+      maintenance: result.maintenance ?? null,
+      lastCompletedAt: result.lastCompletedAt ?? null,
+      ...(result.snoozedUntil && { snoozedUntil: result.snoozedUntil }),
       effectiveMode: result.maintenance?.mode ?? "manual",
     };
   }
@@ -63,15 +66,8 @@ export function createMaintenanceController({ store: configuredStore, now = () =
     const current = await store.read();
     throwIfAborted();
     if (!current.ok) return current;
-    if (!current.maintenance || current.maintenance.mode === "manual") {
-      return { ok: true, changed: false, maintenance: current.maintenance };
-    }
     try {
-      const previous = validatePolicy(current.maintenance);
-      const maintenance = resetPolicy(previous, now());
-      throwIfAborted();
-      const result = await store.compareAndUpdateMaintenance(previous, maintenance, { signal });
-      return result.ok ? { ...result, maintenance: result.conflict ? result.maintenance : maintenance } : result;
+      return await store.recordCompletion(current, canonicalNow(now()), { signal });
     } catch (error) {
       if (errorCode(error) === "CONFIG_OPERATION_CANCELLED") throw error;
       return failed(error);
@@ -89,20 +85,26 @@ export function createMaintenanceController({ store: configuredStore, now = () =
     let maintenance;
     try {
       maintenance = validatePolicy(current.maintenance);
-      if (maintenance.mode === "manual" || !isDue(maintenance, now())) return { ok: true, action: "none", reason: "not-due" };
+      const at = canonicalNow(now());
+      if (current.snoozedUntil && at < current.snoozedUntil) return { ok: true, action: "none", reason: "snoozed" };
+      if (maintenance.mode === "manual" || !isDue(maintenance, at)) return { ok: true, action: "none", reason: "not-due" };
     } catch (error) {
       return failed(error);
     }
 
     const dueKey = `${maintenance.mode}:${maintenance.nextDueAt}`;
 
-    return { ok: true, action: "due", dueKey, maintenance };
+    return { ok: true, action: "due", dueKey, maintenance, snoozedUntil: current.snoozedUntil };
   }
 
   return {
     completeCycle,
     preview,
     startupProbe,
+    snooze(probe: Extract<StartupProbe, { action: "due" }>, days: 1 | 7) {
+      const until = calculateNextDue(canonicalNow(now()), { value: days, unit: "days" });
+      return store.snoozeReminder(probe.maintenance, probe.snoozedUntil, until);
+    },
     status,
   };
 }

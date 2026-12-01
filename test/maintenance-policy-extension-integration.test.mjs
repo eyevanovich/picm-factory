@@ -34,19 +34,27 @@ test("stale policy configuration does not overwrite concurrent settings", async 
   assert.equal(readFileSync(configPath, "utf8"), before);
 });
 
-test("policy status projects maintenance and complete does not create or reset manual cadence", async (t) => {
-  const cwd = fixture(t, { mode: "manual" });
-  const h = harness();
-  const before = readFileSync(join(cwd, ".picm/config.json"), "utf8");
-  const status = details(await h.tool.execute("status", { action: "status" }, undefined, undefined, h.context(cwd)));
-  assert.deepEqual(status.maintenance, { mode: "manual" });
-  const completed = details(await h.tool.execute("complete", { action: "complete" }, undefined, undefined, h.context(cwd)));
-  assert.equal(completed.changed, false);
-  assert.equal(readFileSync(join(cwd, ".picm/config.json"), "utf8"), before);
-
-  writeFileSync(join(cwd, ".picm/config.json"), JSON.stringify({ version: 1, opaque: { secret: "not projected" } }));
-  const absent = details(await h.tool.execute("complete-absent", { action: "complete" }, undefined, undefined, h.context(cwd)));
-  assert.equal(absent.changed, false);
+test("Pi records completed passes without opting into reminders", async (t) => {
+  for (const maintenance of [undefined, { mode: "manual" }]) {
+    const cwd = fixture(t, maintenance);
+    const call = async (params) => {
+      const h = harness();
+      return details(await h.tool.execute("test", params, undefined, undefined, h.context(cwd)));
+    };
+    const before = await call({ action: "status" });
+    assert.equal(before.lastCompletedAt, null);
+    const guessed = await call({ action: "complete", expectedMaintenance: { mode: "manual" } });
+    assert.equal(guessed.code, "INVALID_REQUEST");
+    assert.deepEqual(await call({ action: "status" }), before);
+    const completed = await call({ action: "complete" });
+    assert.equal(completed.committed, true);
+    assert.equal(new Date(completed.lastCompletedAt).toISOString(), completed.lastCompletedAt);
+    const status = await call({ action: "status" });
+    assert.deepEqual(status, { ...before, lastCompletedAt: completed.lastCompletedAt });
+    const persisted = JSON.parse(readFileSync(join(cwd, ".picm/config.json"), "utf8"));
+    assert.deepEqual(persisted.maintenance, maintenance);
+    assert.equal(persisted.custom, "keep");
+  }
 });
 
 test("settings serializes absent exclusions explicitly and updates the observed state", async (t) => {

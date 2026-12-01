@@ -140,6 +140,6 @@ test("packed TypeScript runtime loads through Pi from node_modules", async (t) =
     "package-status", { action: "status" }, undefined, undefined, { cwd },
   );
   assert.deepEqual(status.details, {
-    ok: true, exists: false, maintenance: undefined, effectiveMode: "manual",
+    ok: true, exists: false, maintenance: null, lastCompletedAt: null, effectiveMode: "manual",
   });
 });

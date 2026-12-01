@@ -283,7 +283,15 @@ test("settings CLI preserves opaque fields, projects results, and rejects stale 
   assert.equal(configured.committed, true);
   const status = result(cli(bundle, workspace, "maintenance", { action: "status" }));
   assert.equal(status.maintenance.mode, "nudge");
+  assert.equal(status.lastCompletedAt, null);
   const completed = result(cli(bundle, workspace, "maintenance", { action: "complete" }));
+  assert.equal(completed.committed, true);
+  assert.equal(completed.lastCompletedAt, completed.maintenance.lastCycleAt);
+  const manual = result(cli(bundle, workspace, "maintenance", { action: "configure", mode: "manual", expectedMaintenance: completed.maintenance }));
+  assert.equal(manual.committed, true);
+  const fresh = result(cli(bundle, workspace, "maintenance", { action: "status" }));
+  assert.deepEqual(fresh.maintenance, { mode: "manual" });
+  assert.equal(fresh.lastCompletedAt, completed.lastCompletedAt);
   for (const value of [update, conflict, configured, status, completed]) {
     assert.doesNotMatch(JSON.stringify(value), /synthetic-|"config"/);
   }
@@ -301,7 +309,8 @@ test("settings CLI checks observed policy absence when expectedMaintenance is om
   const config = join(workspace, ".picm/config.json");
   writeFileSync(config, JSON.stringify({ version: 1, unrelated: "synthetic-opaque-marker" }));
   const observed = result(cli(bundle, workspace, "maintenance", { action: "status" }));
-  assert.equal(observed.maintenance, undefined);
+  assert.equal(observed.maintenance, null);
+  assert.equal(observed.lastCompletedAt, null);
   assert.equal(observed.effectiveMode, "manual");
 
   const concurrent = result(cli(bundle, workspace, "maintenance", {
@@ -328,6 +337,7 @@ test("settings CLI rejects invalid requests and unsafe roots without mutation", 
     ["settings", "{not-json"], ["settings", " ".repeat(65537)], ["settings", []], ["settings", { action: "status", unexpected: true }],
     ["settings", { action: "set-exclusions", excludedPaths: ["../outside"] }],
     ["settings", { action: "constructor" }], ["constructor", { action: "status" }],
+    ["maintenance", { action: "complete", expectedMaintenance: { mode: "manual" } }],
     ["maintenance", { action: "configure", intervalValue: -1, intervalUnit: "days" }],
   ]) assert.equal(result(cli(bundle, workspace, operation, request), 1).ok, false);
   assert.equal(result(cli(bundle, ".", "settings", { action: "status" }), 1).code, "INVALID_ROOT");

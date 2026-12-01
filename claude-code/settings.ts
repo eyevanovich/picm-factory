@@ -55,7 +55,7 @@ export async function settingsRequest(root: string, operation: string, request: 
   return {
     ok: result.ok, changed: result.changed, committed: result.committed,
     conflict: result.conflict, code: result.code, warning: result.warning,
-    message: result.message, maintenance: result.maintenance,
+    message: result.message, maintenance: result.maintenance, lastCompletedAt: result.lastCompletedAt,
   };
 }
 

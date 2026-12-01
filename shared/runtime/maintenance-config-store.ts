@@ -2,18 +2,18 @@ import * as nodeFs from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { codedError, errorCode } from "./errors.ts";
-import type { MaintenancePolicy } from "./maintenance-policy.ts";
+import type { MaintenancePolicy, ScheduledMaintenancePolicy } from "./maintenance-policy.ts";
 import type { StoredPrivacyPolicy } from "./privacy-policy.ts";
 import { randomUUID } from "node:crypto";
 import { relative, resolve, join } from "node:path";
-import { validatePolicy } from "./maintenance-policy.ts";
+import { canonicalTimestamp, resetPolicy, validatePolicy } from "./maintenance-policy.ts";
 import {
   projectStoredPrivacyPolicy,
   validatePrivacyPolicy,
   validateStoredPrivacyPolicy,
 } from "./privacy-policy.ts";
 
-type ConfigFields = { maintenance?: MaintenancePolicy; privacy?: StoredPrivacyPolicy };
+type ConfigFields = { maintenance?: MaintenancePolicy; privacy?: StoredPrivacyPolicy; lastCompletedAt?: string; snoozedUntil?: string };
 type MutationDetails = ConfigFields & {
   changed?: boolean;
   committed?: boolean;
@@ -166,13 +166,17 @@ export function createMaintenanceConfigStore({
       }
       let maintenance;
       let privacy;
+      let lastCompletedAt;
+      let snoozedUntil;
       try {
+        if (Object.hasOwn(config, "snoozedUntil")) snoozedUntil = canonicalTimestamp(config.snoozedUntil, "snoozedUntil");
+        if (Object.hasOwn(config, "lastCompletedAt")) lastCompletedAt = canonicalTimestamp(config.lastCompletedAt, "lastCompletedAt");
         if (Object.hasOwn(config, "maintenance")) maintenance = validatePolicy(config.maintenance);
         if (Object.hasOwn(config, "privacy")) privacy = validateStoredPrivacyPolicy(config.privacy, cwd);
       } catch (error) {
         return errorDecision(errorCode(error) ?? "INVALID_CONFIG", messageOf(error));
       }
-      return { ok: true, exists: true, config, maintenance, privacy, mode: fileDecision.stat.mode, sourceText: text };
+      return { ok: true, exists: true, config, maintenance, privacy, lastCompletedAt, snoozedUntil, mode: fileDecision.stat.mode, sourceText: text };
     } catch (error) {
       return errorDecision(
         error instanceof SyntaxError ? "CONFIG_INVALID_JSON" : "CONFIG_READ_FAILED",
@@ -244,38 +248,30 @@ export function createMaintenanceConfigStore({
     }
   }
 
-  async function mutateConfigField<K extends keyof ConfigFields, V extends ConfigFields[K]>(field: K, validValue: V, {
-    expectedValue,
-    conditional = false,
-    conflictCode,
-    conflictMessage,
-    selectCurrentValue = (value) => value,
-    mergeCurrentValue = (_current, next) => next,
-    signal,
+  async function mutateConfig(changes: ConfigFields, {
+    expected, conflictCode, conflictMessage, signal,
   }: MutationOptions & {
-    expectedValue?: unknown;
-    conditional?: boolean;
+    expected?: ConfigFields;
     conflictCode?: string;
     conflictMessage?: string;
-    selectCurrentValue?: (value: ConfigFields[K]) => unknown;
-    mergeCurrentValue?: (current: ConfigFields[K], next: V) => ConfigFields[K];
   } = {}): Promise<ConfigMutationResult> {
+    function checkConflict(current: ConfigFields): ConfigMutationResult | undefined {
+      if (!expected) return;
+      const observed = Object.fromEntries((Object.keys(expected) as (keyof ConfigFields)[]).map(key =>
+        [key, key === "privacy" ? projectPrivacyExclusions(current.privacy) : current[key]]));
+      if (!valuesEqual(observed, expected)) {
+        return { ok: true, changed: false, conflict: true, code: conflictCode, message: conflictMessage, ...observed };
+      }
+    }
+
     throwIfAborted(signal);
     const initial = await read();
     throwIfAborted(signal);
     if (!initial.ok) return initial;
-    if (conditional && !valuesEqual(selectCurrentValue(initial[field]), expectedValue)) {
-      return {
-        ok: true,
-        changed: false,
-        conflict: true,
-        code: conflictCode,
-        message: conflictMessage,
-        [field]: selectCurrentValue(initial[field]),
-      };
-    }
-    if (!conditional && !initial.exists && validValue === undefined) {
-      return { ok: true, changed: false, exists: false, [field]: undefined };
+    const initialConflict = checkConflict(initial);
+    if (initialConflict) return initialConflict;
+    if (!expected && !initial.exists && Object.values(changes).every(value => value === undefined)) {
+      return { ok: true, changed: false, exists: false, ...changes };
     }
 
     let lockHandle: FileHandle | undefined;
@@ -291,7 +287,7 @@ export function createMaintenanceConfigStore({
       const beforeLock = await validateDirectory();
       if (!beforeLock.ok) return beforeLock;
 
-      const lock = await acquireLock(conditional);
+      const lock = await acquireLock(expected !== undefined);
       if (!lock.ok) return lock;
       lockHandle = lock.handle;
       lockToken = lock.token;
@@ -300,28 +296,22 @@ export function createMaintenanceConfigStore({
       if (!underLockDirectory.ok) return underLockDirectory;
       const current = await read();
       if (!current.ok) return current;
-      if (conditional && !valuesEqual(selectCurrentValue(current[field]), expectedValue)) {
-        return {
-          ok: true,
-          changed: false,
-          conflict: true,
-          code: conflictCode,
-          message: conflictMessage,
-          [field]: selectCurrentValue(current[field]),
-        };
-      }
+      const conflict = checkConflict(current);
+      if (conflict) return conflict;
 
       const nextConfig: Record<string, unknown> = current.exists
         ? { ...current.config }
         : { version: 1, generatedBy: "picm-factory" };
-      const nextValue = mergeCurrentValue(current[field], validValue);
-      if (nextValue === undefined) delete nextConfig[field];
-      else nextConfig[field] = nextValue;
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === undefined) delete nextConfig[key];
+        else if (key === "privacy") nextConfig.privacy = { ...current.privacy, ...changes.privacy };
+        else nextConfig[key] = value;
+      }
 
       const currentSerialized = current.exists ? `${JSON.stringify(current.config, null, 2)}\n` : undefined;
       const nextSerialized = `${JSON.stringify(nextConfig, null, 2)}\n`;
       if (currentSerialized === nextSerialized) {
-        return { ok: true, changed: false, exists: true, config: nextConfig, [field]: validValue };
+        return { ok: true, changed: false, exists: true, config: nextConfig, ...changes };
       }
 
       const beforeTempDirectory = await validateDirectory();
@@ -367,10 +357,10 @@ export function createMaintenanceConfigStore({
           warning: `PiCM config was committed but directory sync failed; crash durability is uncertain: ${messageOf(error)}`,
           exists: true,
           config: nextConfig,
-          [field]: validValue,
+          ...changes,
         };
       }
-      return { ok: true, changed: true, committed: true, exists: true, config: nextConfig, [field]: validValue };
+      return { ok: true, changed: true, committed: true, exists: true, config: nextConfig, ...changes };
     } catch (error) {
       if (errorCode(error) === "CONFIG_OPERATION_CANCELLED") {
         if (directoryMayHaveBeenCreated && error instanceof Error) {
@@ -400,7 +390,7 @@ export function createMaintenanceConfigStore({
     } catch (error) {
       return errorDecision(errorCode(error) ?? "INVALID_POLICY", messageOf(error));
     }
-    return mutateConfigField("maintenance", validMaintenance);
+    return mutateConfig({ maintenance: validMaintenance, snoozedUntil: undefined });
   }
 
   async function compareAndUpdateMaintenance(expectedMaintenance: unknown, maintenance: unknown, { signal }: MutationOptions = {}) {
@@ -412,11 +402,29 @@ export function createMaintenanceConfigStore({
     } catch (error) {
       return errorDecision(errorCode(error) ?? "INVALID_POLICY", messageOf(error));
     }
-    return mutateConfigField("maintenance", validMaintenance, {
-      expectedValue: validExpected,
-      conditional: true,
+    return mutateConfig({ maintenance: validMaintenance, snoozedUntil: undefined }, {
+      expected: { maintenance: validExpected },
       conflictCode: "MAINTENANCE_POLICY_CONFLICT",
       conflictMessage: "maintenance policy changed before the conditional update",
+      signal,
+    });
+  }
+
+  function snoozeReminder(maintenance: ScheduledMaintenancePolicy, expectedUntil: string | undefined, until: string) {
+    return mutateConfig({ snoozedUntil: canonicalTimestamp(until, "snoozedUntil") }, {
+      expected: { maintenance, snoozedUntil: expectedUntil },
+      conflictCode: "REMINDER_SNOOZE_CONFLICT",
+      conflictMessage: "the reminder changed while the offer was open",
+    });
+  }
+
+  async function recordCompletion(current: ConfigFields, completedAt: string, { signal }: MutationOptions = {}) {
+    const lastCompletedAt = canonicalTimestamp(completedAt, "lastCompletedAt");
+    const maintenance = current.maintenance && resetPolicy(current.maintenance, lastCompletedAt);
+    return mutateConfig({ maintenance, lastCompletedAt, snoozedUntil: undefined }, {
+      expected: { maintenance: current.maintenance, lastCompletedAt: current.lastCompletedAt },
+      conflictCode: "MAINTENANCE_COMPLETION_CONFLICT",
+      conflictMessage: "maintenance policy or completion time changed before recording the pass",
       signal,
     });
   }
@@ -443,16 +451,10 @@ export function createMaintenanceConfigStore({
       return errorDecision(errorCode(error) ?? "INVALID_PRIVACY_POLICY", messageOf(error));
     }
 
-    const result = await mutateConfigField("privacy", nextPrivacy, {
-      expectedValue: expectedPrivacy,
-      conditional: true,
+    const result = await mutateConfig({ privacy: nextPrivacy }, {
+      expected: { privacy: expectedPrivacy },
       conflictCode: "PRIVACY_POLICY_CONFLICT",
       conflictMessage: "privacy exclusions changed before the conditional update",
-      selectCurrentValue: projectPrivacyExclusions,
-      mergeCurrentValue: (current, next) => ({
-        ...(isRecord(current) ? current : {}),
-        excludedPaths: next.excludedPaths,
-      }),
       signal,
     });
     if (!result.ok || result.conflict) {
@@ -481,6 +483,8 @@ export function createMaintenanceConfigStore({
     read,
     readSettings,
     updateMaintenance,
+    recordCompletion,
+    snoozeReminder,
     compareAndUpdateMaintenance,
     compareAndUpdatePrivacyExclusions,
   };
