@@ -25,28 +25,29 @@ Use a Conventional Commit pull-request title. For detailed changelog entries, ad
 2. Open **Actions → Create release → Run workflow** and select `main`.
 3. The workflow finds the merged `main` pull requests associated with commits after the latest release tag and selects the highest required SemVer bump from their titles.
 4. It updates `package.json`, synchronizes the lockfile's root-package version without changing the locked dependency graph, updates pinned install commands in `README.md` and `pi/HOST.md`, and prepends generated notes to `CHANGELOG.md`, preferring each PR's reviewed `## What Changed` bullets over its title.
-5. It installs validation dependencies from the committed lockfile with lifecycle scripts disabled, runs `npm run check`, creates a `chore: release v<version>` commit directly on `main`, and atomically pushes that commit with the matching tag.
-6. It runs `npm run build:claude`, archives the generated plugin as `picm-claude-code-VERSION.zip`, attaches it to the GitHub Release, and explicitly dispatches `publish.yml`.
-7. `publish.yml` installs the same validation dependencies under those restrictions, requires that GitHub Release, checks that its tag matches `package.json`, runs package validation through `prepublishOnly`, and publishes through npm trusted publishing. Pushing a tag alone cannot invoke publication.
+5. It installs validation dependencies from the committed lockfile with lifecycle scripts disabled and runs `npm run check`. It builds `picm-claude-code-VERSION.zip` and a `marketplace.json` that points to the ZIP by versioned URL and SHA-256.
+6. It creates a `chore: release v<version>` commit on `main`, atomically pushes that commit with its tag, and publishes the GitHub Release with both assets.
+7. After the release is public, it advances the dedicated `claude-marketplace` branch and explicitly dispatches `publish.yml`. A catalog failure fails the release job but doesn't block npm dispatch. The npm workflow verifies the GitHub Release and package version, then publishes through npm trusted publishing after validation through `prepublishOnly`. Pushing a tag alone can't invoke publication.
 8. Verify the release on:
    - `https://www.npmjs.com/package/@eyevanovich/picm-factory`
    - `https://github.com/eyevanovich/picm-factory/releases`
    - `https://pi.dev/packages/@eyevanovich/picm-factory`
+   - `https://github.com/eyevanovich/picm-factory/tree/claude-marketplace`
 
 If `main` advances while the workflow is running, the atomic push fails instead of overwriting newer work. Re-run the workflow from the new `main` after reviewing the additional commits.
 
 ## Claude Code artifact
 
-The generated plugin's manifest and runtime package version come from the prepared root `package.json`. No generated files are committed. Claude skill bodies are assembled at bundle time; the Pi package ships the composer and canonical sources, so local Pi installs need no build step. The bundle includes composed command skills, supporting shared guidance/templates, Node-only settings runtime, and the Claude adapter; it excludes Pi APIs, tests, local settings, and development dependencies.
+The generated plugin's manifest and runtime package version come from the prepared root `package.json`. The bundle includes composed command skills, shared guidance and templates, the Node-only runtime, and the Claude adapter. It excludes Pi APIs, tests, local settings, and development dependencies. Neither the bundle nor its catalog goes into `main`.
 
-Users extract the zip into a stable trusted directory and launch Claude from their workspace with `claude --plugin-dir /absolute/path/to/extracted-plugin`. Loading is session-local. There is no marketplace entry or automatic update path in this release; users extract a newer version and select its path.
+Claude adds the catalog from `eyevanovich/picm-factory#claude-marketplace`. That branch holds only `.claude-plugin/marketplace.json`. The release workflow creates it on the first release and advances it with normal Git pushes thereafter. Users can update with Claude's plugin commands. The release ZIP is still available for session-only loading.
 
-Before release, run `npm run check`, build the bundle, and run `claude plugin validate dist/claude-code` with a supported Claude CLI. Automated checks cover extracted artifacts and helper behavior, not live conversational execution. Interactive QA still requires an approved disposable workspace. Release preparation or local validation never authorizes publishing.
+Before release, run `npm run check` and `npm run build:claude`, then run `claude plugin validate dist/claude-code`. After release, verify the public catalog and try a clean install in a disposable Claude config. Automated tests cover the ZIP, checksum, and branch publication, not live GitHub behavior or conversational execution. Interactive QA still requires an approved disposable workspace. Local validation doesn’t authorize publishing.
 
 ## Security and permissions
 
 - Repository Actions settings must continue to prohibit GitHub Actions from creating or approving pull requests.
-- A dedicated GitHub App installed only on this repository supplies a short-lived, contents-write token for the atomic release push. The token is revoked after the job.
+- A dedicated GitHub App installed only on this repository supplies a short-lived, contents-write token for the release push and catalog branch. The token is revoked after the job. Protect `claude-marketplace` against deletion and force pushes. Limit updates to the release App and authorized recovery.
 - Store the App client ID as the repository variable `RELEASE_APP_CLIENT_ID` and its private key as the encrypted repository secret `RELEASE_APP_PRIVATE_KEY`. Never copy the private key into source, logs, issues, or chat.
 - Keep integrity rules—deletion protection, non-fast-forward protection, and linear history—in `main Law` with no bypass actors.
 - Put the pull-request requirement in a separate default-branch ruleset. Allow only the dedicated release App to bypass that ruleset with **Always allow**.
@@ -85,7 +86,16 @@ If the GitHub Release exists but publication was not dispatched or failed, use t
 
 The publisher refuses tags without an existing GitHub Release and never creates tags or releases itself. npm rejects republishing an already published version, so verify npm before retrying a run that may have completed publication.
 
-If the release commit and tag were pushed but GitHub Release creation failed, create the GitHub Release for that existing tag before using the publisher recovery path. Do not run **Create release** again: `package.json` already matches the latest tag, so there is no new release to prepare.
+If the release commit and tag were pushed but GitHub Release creation failed, build the Claude assets from the existing tag with `node scripts/claude-release.mjs build eyevanovich/picm-factory "$tag"`. When completing the GitHub Release for that tag, attach both the ZIP and `marketplace.json` before publishing. Don't run **Create release** again: `package.json` already matches the latest tag.
+
+If the GitHub Release exists but catalog publication failed, leave any working catalog in place. From a clean checkout of the current release tag, download both existing assets into `dist/` and advance the branch as an authorized maintainer:
+
+```bash
+gh release download "$tag" --pattern marketplace.json --pattern "picm-claude-code-*.zip" --dir dist
+node scripts/claude-release.mjs publish eyevanovich/picm-factory "$tag"
+```
+
+Set `tag` to the current release tag first. The publisher checks the downloaded checksum, refuses older versions and conflicting ZIPs for the same version, and never force-pushes. Don't rebuild or replace a ZIP already published for that version.
 
 ## Bootstrap release history
 

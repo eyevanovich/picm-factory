@@ -4,7 +4,7 @@ PiCM Factory helps create, adopt, maintain, and improve folder-agent workspaces 
 
 ## Quick start with Pi
 
-Install Pi once:
+You'll need Node.js 22.19 or newer to install Pi with npm:
 
 ```bash
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
@@ -39,20 +39,15 @@ To add PiCM Factory to an existing project, install it from that project's root 
 
 ## Claude Code
 
-From a checkout, use Node 24 or newer:
+Install PiCM Factory once from the PiCM marketplace. Run this inside Claude Code:
 
-```bash
-npm ci
-npm run build:claude
+```text
+/plugin install picm-factory --marketplace eyevanovich/picm-factory#claude-marketplace
 ```
 
-Start Claude from your target workspace with `claude --plugin-dir /absolute/path/to/picm-factory/dist/claude-code`, then run `/picm-factory:help`. Claude commands are `/picm-factory:new`, `/picm-factory:adopt`, `/picm-factory:maintain`, `/picm-factory:optimize`, and `/picm-factory:help`.
+The marketplace is available once the first marketplace-enabled release is published. Use Claude Code 2.1.281 or newer for the setup below, and make sure Node.js 24 or newer is available for the bundled helpers.
 
-Releases produced by the updated workflow attach a self-contained `picm-claude-code-VERSION.zip`. Extract it into a stable trusted location and pass that directory to `--plugin-dir`. This is session-local loading, not marketplace installation or automatic updating. Older releases have no Claude bundle. See the [Claude adapter guide](https://github.com/eyevanovich/picm-factory/blob/main/claude-code/README.md).
-
-Both hosts offer a [named reader](shared/picm-factory/references/named-document-read.md) for `.md`, `.js`, and root `package.json` in supported Git workspaces. It combines settings and policy checks with one bounded read; it isn't a workflow prerequisite or a sandbox.
-
-Both hosts share the same guidance and templates. Each Claude command skill contains the common contract, host instructions, and its primary procedure; Pi assembles the same sections directly when its command runs. Optimization also includes its required redundancy review. Conditional branch references stay on demand, without a shared skill router. Claude uses conversational choices and a Node 24 settings helper; startup reminder offers remain Pi-only. Both hosts use `AGENTS.md` for root and nested instructions, without import shims. Claude Code requires 2.1.277 or newer with native `AGENTS.md` loading enabled. Adoption proposes migration when only legacy instructions exist and resolves conflicts when both files exist; it never silently replaces either.
+Open Claude in your workspace and run `/picm-factory:help`. The other commands are `/picm-factory:new`, `/picm-factory:adopt`, `/picm-factory:maintain`, and `/picm-factory:optimize`. The [Claude setup guide](https://github.com/eyevanovich/picm-factory/blob/main/claude-code/README.md) covers updates, native `AGENTS.md` loading, and how to try the release ZIP without installing.
 
 ## Choose a command
 
@@ -87,7 +82,7 @@ A later interactive `/picm-maintain` run lets you choose a one-run depth with St
 - Strict (recommended): broader systematic coverage across declared roots and mapped contexts; higher cost.
 - Balanced: representative coverage of major boundaries and one coding path; lower cost.
 
-PiCM Factory can also record optional maintenance reminders in `.picm/config.json`. A due reminder offers an ordinary maintenance request in an interactive Pi session; it never launches work or edits autonomously, including while Pi is closed.
+PiCM Factory can record optional maintenance reminders in `.picm/config.json`. Only Pi offers reminders at startup. A due reminder offers maintenance in an interactive session; it never starts work on its own.
 
 ## Safety model
 
@@ -99,6 +94,8 @@ PiCM Factory is conservative by design:
 - **Checkpoint advice, not a gate.** A user-created Git checkpoint can help with substantial existing-content changes. PiCM never initializes, stages, commits, resets, cleans, or restores Git for you.
 - **Behavior and efficiency through guidance.** Maintain keeps guidance aligned and current; optimize improves the approach, including unwanted behavior and unnecessary context/token or tool use. Optimization edits documentation only, records explicitly agreed behavioral corrections, and preserves required safeguards. Neither command implicitly implements or executes integrations; tooling changes are separate follow-ups. No semantic equivalence or unmeasured token savings are claimed.
 - **Optional session evidence.** Both maintain and optimize offer documentation only, this session, recent sessions, or both. When requested, the agent locates available local history for the current workspace, reports coverage, and adapts to the work represented—not just coding. Session access still respects privacy boundaries. Maintenance-integrated optimization reuses the selected evidence and findings.
+
+Both hosts offer a [named reader](shared/picm-factory/references/named-document-read.md) for `.md`, `.js`, and root `package.json` in supported Git workspaces. It combines settings and policy checks with one bounded read; it isn't a workflow prerequisite or a sandbox.
 
 `.pi/` configures project-local Pi resources. `.picm/` holds small PiCM metadata and reports; it is maintainer-only context, not normal workflow context.
 

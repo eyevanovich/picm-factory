@@ -54,4 +54,4 @@ Before completion, check that generated instruction filenames are `AGENTS.md` an
 
 ## Setup help
 
-Use the self-contained release bundle, extract it into a stable trusted location, and start Claude in the target workspace with `claude --plugin-dir /absolute/path/to/plugin`. Development uses `npm run build:claude` followed by the generated `dist/claude-code` directory. Never load this source adapter alone: its shared resources are supplied by packaging. Loading is session-local; replacing an extracted release and restarting with that path updates it. No marketplace installation is provided in this version.
+Recommend `/plugin install picm-factory --marketplace eyevanovich/picm-factory#claude-marketplace` for a persistent installation. For an update, use `claude plugin marketplace update picm` and `claude plugin update picm-factory@picm`, then restart Claude. For one session, start Claude in the target workspace with `claude --plugin-dir /absolute/path/to/picm-claude-code-VERSION.zip`. Development uses `npm run build:claude` followed by the generated `dist/claude-code` directory. The source adapter alone lacks the bundled shared resources.

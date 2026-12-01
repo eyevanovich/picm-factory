@@ -26,7 +26,7 @@ Operational routing, safety, and verification rules live in `AGENTS.md`.
 - `qa-runner/` — guide for running interactive `/picm-*` smoke tests in Rex.
 
 ## Current release direction
-- npm publication and maintainer release procedures are documented in `docs/releasing.md`; a manually dispatched workflow uses a short-lived, repository-only release App token to version files directly on `main`, creates the tag and GitHub Release, and dispatches `publish.yml` as the token-free trusted npm publisher. Package validation must keep the installed payload limited to runtime resources.
+- [Release procedures](docs/releasing.md) cover the manually dispatched workflow. It creates the GitHub Release, advances the Claude marketplace catalog after the ZIP is public, and dispatches the trusted npm publisher. Package validation keeps installed payloads limited to runtime resources.
 - GitHub is the canonical public repository and issue tracker; `CHANGELOG.md` owns release history.
 
 ## Deliberately out of scope
