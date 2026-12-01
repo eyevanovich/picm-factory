@@ -51,7 +51,3 @@ Only when the user explicitly requests an experimental audit, after shared eligi
 Target Claude Code 2.1.277 or newer with Project instructions configured to load `AGENTS.md`. Use canonical root/nested `AGENTS.md`; route from it to local `CONTEXT.md` and maps without copying their contents. Generate no compatibility shim. For existing legacy instructions, apply [adoption migration](../shared/picm-factory/references/adoption-guide.md#instruction-file-migration) before claiming native loading works. Report unsupported versions or inactive instruction loading as setup limitations; don't change host settings automatically.
 
 Before completion, check that generated instruction filenames are `AGENTS.md` and user-facing command examples use the namespaced commands above.
-
-## Setup help
-
-Recommend `/plugin install picm-factory --marketplace eyevanovich/picm-factory#claude-marketplace` for a persistent installation. For an update, use `claude plugin marketplace update picm` and `claude plugin update picm-factory@picm`, then restart Claude. For one session, start Claude in the target workspace with `claude --plugin-dir /absolute/path/to/picm-claude-code-VERSION.zip`. Development uses `npm run build:claude` followed by the generated `dist/claude-code` directory. The source adapter alone lacks the bundled shared resources.

@@ -1,6 +1,6 @@
 # Help
 
-Explain package behavior under the [shared contract](../CONTRACT.md) without inspecting or editing the workspace. Use the host adapter's command names and installation instructions.
+Explain package behavior under the [shared contract](../CONTRACT.md) without inspecting or editing the workspace. Use the host adapter's command names.
 
 ## Commands
 
@@ -26,7 +26,7 @@ The review follows the work represented, whether coding, other workflows, or mix
 
 ## Setup and shared behavior
 
-Follow the host adapter for installation and instruction loading. `.picm/` holds minimal maintainer metadata outside normal routing. Preserve existing setup during normal work.
+Follow the host adapter for instruction loading. `.picm/` holds minimal maintainer metadata outside normal routing. Preserve existing setup during normal work.
 
 Modification commands inspect, present a final direction, and await conversational sign-off. They preserve existing files by default; a Git checkpoint is optional advice, never an automatic Git operation. Ordinary tools and agent-followed exclusions aren't an execution sandbox. Secrets and sensitive material must stay out of model-visible context, even with approval.
 
