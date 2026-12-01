@@ -65,17 +65,67 @@ test("Claude history skips linked files, conflicts, and unsupported metadata", (
   assert.equal(run([], { ...request, candidateIds: ["../outside"] }).status, 1);
 });
 
-test("Claude history reads a bounded prefix even when a selected file is large", (t) => {
-  const { write, run } = fixture(t);
-  const target = write(1, 1, {}, JSON.stringify({ type: "assistant", message: "x".repeat(128 * 1024) }) + "\n");
+test("Claude history returns only matching text from selected snapshots", (t) => {
+  const { workspace, request, write, run } = fixture(t);
+  write(9, 10, { message: { content: "Review canary from current session." } });
+  write(8, 9, { cwd: workspace + "-old", message: { content: "Review canary from another workspace." } });
+  write(3, 1, { message: { content: "Review canary from an older match." } });
+  write(2, 2, { message: { content: "The format passed." } });
+  const verified = { type: "assistant", cwd: workspace, sessionId: id(1), isSidechain: false };
+  const extra = [
+    { ...verified, message: { content: "x".repeat(480) + "Review checkpoint " + "y".repeat(480) } },
+    { ...verified, cwd: undefined, message: { content: "Review canary from a row without workspace metadata." } },
+    { ...verified, sessionId: undefined, message: { content: "Review canary from a row without a session ID." } },
+    { ...verified, type: "tool_result", message: { content: "Review canary from a tool row." } },
+  ];
+  write(1, 3, { message: { content: [
+    { type: "text", text: "The review passed. The teapot club elected Starling-77." },
+    { type: "thinking", thinking: "Review canary from thinking." },
+    { type: "tool_result", content: "Review canary from a tool block." },
+  ] } }, extra.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const input = { ...request, count: 2, excerptTerms: ["REVIEW"] };
+  const { status, value } = run([], input);
+  assert.equal(status, 0);
+  assert.deepEqual(value.selected.map((row) => row.sessionId), [id(1), id(2)]);
+  const [matching, noHits] = value.selected;
+  assert.equal(matching.excerpts.length, 2);
+  assert.deepEqual(matching.excerpts[0], { role: "user", text: "The review passed." });
+  assert.match(matching.excerpts[1].text, /Review checkpoint/);
+  assert.ok(matching.excerpts[1].text.length <= 320);
+  assert.equal(matching.partial, true);
+  assert.deepEqual(noHits.excerpts, []);
+  assert.equal(noHits.partial, false);
+  assert.doesNotMatch(JSON.stringify(value), /Starling-77|canary/);
+  assert.equal(run([], { ...input, excerptTerms: [] }).status, 1);
+});
+
+test("Claude history reports when excerpt limits leave partial coverage", (t) => {
+  const { request, write, run } = fixture(t);
+  for (let n = 1; n <= 7; n++) write(n, n, { message: { content: "Review.\n".repeat(5) } });
+  const { value } = run([], { ...request, count: 7, excerptTerms: ["review"] });
+  assert.deepEqual(value.selected.map((row) => row.excerpts.length), [4, 4, 4, 4, 4, 4, 0]);
+  assert.ok(value.selected.every((row) => row.partial));
+  assert.equal(value.selected[6].inspectedBytes, 0);
+});
+
+test("Claude history excerpts read one bounded snapshot even when a selected file is large", (t) => {
+  const { workspace, request, write, run } = fixture(t);
+  const target = write(1, 1, { message: { content: "Keep review notes separate." } }, JSON.stringify({
+    type: "assistant", cwd: workspace, sessionId: id(1), isSidechain: false,
+    message: { content: "Review canary in a truncated record. " + "x".repeat(128 * 1024) },
+  }) + "\n");
   const audit = `
     import fs from 'node:fs';
     import assert from 'node:assert/strict';
     import { syncBuiltinESMExports } from 'node:module';
     const path = ${JSON.stringify(target)};
     const { openSync, readSync, readFileSync } = fs;
-    let fd, bytes = 0;
-    fs.openSync = (name, ...args) => name === path ? (fd = openSync(name, ...args)) : openSync(name, ...args);
+    let fd, bytes = 0, opens = 0;
+    fs.openSync = (name, ...args) => {
+      const file = openSync(name, ...args);
+      if (name === path) { opens++; fd = file; }
+      return file;
+    };
     fs.readFileSync = (name, ...args) => {
       assert.ok(name !== path && (fd === undefined || name !== fd), 'must not read entire candidate');
       return readFileSync(name, ...args);
@@ -86,9 +136,14 @@ test("Claude history reads a bounded prefix even when a selected file is large",
       return n;
     };
     syncBuiltinESMExports();
-    process.on('exit', () => assert.ok(bytes > 0 && bytes <= 65_536, 'bytes read: ' + bytes));
+    process.on('exit', () => {
+      assert.equal(opens, 1, 'selection and excerpts use the same snapshot');
+      assert.ok(bytes > 0 && bytes <= 65_536, 'bytes read: ' + bytes);
+    });
   `;
-  assert.deepEqual(run(["--import", `data:text/javascript,${encodeURIComponent(audit)}`]), {
-    status: 0, value: { ok: true, selected: [{ sessionId: id(1), mtimeMs: 1000 }], shortfall: 4, unverified: 0 },
+  assert.deepEqual(run(["--import", `data:text/javascript,${encodeURIComponent(audit)}`], { ...request, excerptTerms: ["review"] }), {
+    status: 0, value: { ok: true, selected: [{ sessionId: id(1), mtimeMs: 1000,
+      excerpts: [{ role: "user", text: "Keep review notes separate." }], inspectedBytes: 65_536, partial: true,
+    }], shortfall: 4, unverified: 0 },
   });
 });

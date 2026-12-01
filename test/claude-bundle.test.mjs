@@ -184,12 +184,24 @@ test("release zip is self-contained outside the checkout with explicit-only comm
   const historyGuide = readFileSync(join(extracted, "claude-code/session-history.md"), "utf8");
   assert.match(historyGuide, /CLAUDE_CODE_PROJECT_DIR_NAME/);
   assert.match(historyGuide, /claude-code\/select-history\.ts/);
+  const historyDirectory = join(realpathSync(root), "history");
+  mkdirSync(historyDirectory);
+  const sessionId = "10000000-0000-4000-8000-000000000002";
+  const historyWorkspace = realpathSync(extracted);
+  writeFileSync(join(historyDirectory, `${sessionId}.jsonl`), JSON.stringify({
+    type: "assistant", cwd: historyWorkspace, sessionId, isSidechain: false,
+    message: { content: "Keep review notes separate. The teapot club meets on Friday." },
+  }) + "\n");
   const history = spawnSync(process.execPath, [join(extracted, "claude-code/select-history.ts")], {
     cwd: extracted, input: JSON.stringify({
-      workspace: realpathSync(extracted), directory: realpathSync(extracted), currentSessionId: "10000000-0000-4000-8000-000000000001", candidateIds: [], count: 5,
+      workspace: historyWorkspace, directory: historyDirectory, currentSessionId: "10000000-0000-4000-8000-000000000001",
+      candidateIds: [sessionId], count: 5, excerptTerms: ["review notes"],
     }), encoding: "utf8",
   });
-  assert.deepEqual(result(history), { ok: true, selected: [], shortfall: 5, unverified: 0 });
+  const selection = result(history);
+  assert.equal(selection.shortfall, 4);
+  assert.deepEqual(selection.selected.map(({ sessionId, excerpts }) => [sessionId, excerpts]),
+    [[sessionId, [{ role: "assistant", text: "Keep review notes separate." }]]]);
   assert.match(optimize, /separately scoped follow-ups, not selected optimization edits/);
   const help = readFileSync(join(extracted, "skills/help/SKILL.md"), "utf8");
   assert.match(help, /without inspecting or editing/);
