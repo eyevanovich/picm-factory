@@ -21,4 +21,4 @@ Pi loads root/nested `AGENTS.md`. Route to local `CONTEXT.md` through visible in
 
 Pi's optional due reminder offers Run Now or Later in an eligible interactive session. It never starts edits or clears an unfinished pass.
 
-For help/setup only, the release-managed project-local install example is `pi install -l npm:@eyevanovich/picm-factory@0.5.2`. For a checkout, use `pi install -l /path/to/picm-factory` at the repository root.
+For help/setup only, the release-managed project-local install example is `pi install -l npm:@eyevanovich/picm-factory@0.6.0`. For a checkout, use `pi install -l /path/to/picm-factory` at the repository root.

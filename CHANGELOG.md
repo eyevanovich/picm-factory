@@ -2,6 +2,24 @@
 
 All notable changes to PiCM Factory will be documented here.
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- Add a PiCM marketplace for persistent Claude Code installs and updates. Keep the release ZIP for session-only use.
+- Publish the versioned ZIP before advancing the catalog, pin the ZIP by SHA-256, and reject stale or conflicting catalog updates. A catalog failure doesn’t block dispatch of the npm publisher.
+- Add a self-contained Claude Code plugin with the five PiCM commands and a Node 24 settings helper. The release workflow attaches the plugin zip to the GitHub Release.
+- Add optional session evidence for maintenance and optimization, with separate documentation-only paths.
+- Add an optional policy-aware reader for named Markdown files in supported Git workspaces. It checks projected settings and applicable Git ignores before reading the named file.
+- Make coding onboarding self-contained and clarify nested ignore checks, effective global ignore precedence, and when root-name listing is allowed.
+
+### Fixed
+
+- Coding adoption now defaults to checked reads for Markdown, JavaScript source and tests, and root `package.json` in supported Git workspaces.
+- Pi and Claude Code reuse the same 64 KiB reader, which applies Git ignores and PiCM exclusions to each call. Ordinary tools are unchanged; the helper isn't a sandbox.
+- Added an optional helper that returns eligible immediate paths in supported Git worktrees. It applies Git ignores, PiCM and session exclusions, and known sensitive-name checks before returning results.
+- Filtered listings apply only to the helper call. Ordinary tools still rely on the agent to follow exclusions. If filenames or contents must stay private, give the host a sanitized workspace or restrict its access.
+
 ## [0.5.2] - 2026-10-15
 
 ### Fixed
