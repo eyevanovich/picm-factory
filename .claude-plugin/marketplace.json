@@ -7,11 +7,11 @@
     {
       "name": "picm-factory",
       "description": "Create, adopt, maintain, and improve folder-agent workspaces and coding context maps.",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "source": {
         "source": "archive",
-        "url": "https://github.com/eyevanovich/picm-factory/releases/download/v0.6.0/picm-claude-code-0.6.0.zip",
-        "sha256": "e0e3f091404e2466e896346f3f5d349d872a92338ff47ba50209e096e94a738a"
+        "url": "https://github.com/eyevanovich/picm-factory/releases/download/v0.6.1/picm-claude-code-0.6.1.zip",
+        "sha256": "5954f246b199af51f871b352bc755deee110e6e316825acdade9082f8f6116b9"
       }
     }
   ]
