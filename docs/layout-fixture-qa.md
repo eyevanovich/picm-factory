@@ -266,6 +266,8 @@ Observed smoke: 2026-07-22 in visible Zellij/Pi panes against `/tmp/picm-coding-
 
 ## Maintenance cadence smoke check
 
+In an approved disposable fixture, start with no reminder policy. On both hosts check maintenance status: `maintenance: null` and `lastCompletedAt: null`. Finish a pass with the completion write in scope. Call `complete` with no other fields, then read status in a fresh session: the timestamp should match the result, and the policy should still be null. Configure manual reminders; the timestamp must stay unchanged. A no-writes pass must leave it unchanged too.
+
 In an explicitly approved disposable fixture, configure a one-day reminder as part of a signed-off direction and verify unrelated `.picm/config.json` values are preserved. Make `nextDueAt` due and restart an interactive Pi session. Verify the reminder offers `Run Now` and `Later` without launching work or edits. Test `Later`: it dismisses the offer for the session without changing timestamps; a fresh session may offer again. Test `Run Now`: it starts an ordinary maintenance request, which still inspects, presents a final direction, and waits for sign-off before any repair. Advance `lastCycleAt`/`nextDueAt` only after the agreed maintenance pass completes; cancellation, partial repair, shutdown, and incidental replies leave the reminder due. Repeat with legacy `automatic` and `nudge` configs: both offer work and never self-launch. Print, JSON, and RPC sessions must neither prompt nor mutate the schedule. Report configuration conflicts or partial effects honestly. Do not run write-capable smoke tests outside an explicitly approved disposable target.
 
 ## `/picm-maintain` smoke checks

@@ -79,7 +79,7 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
   pi.registerTool({
     name: "picm_maintenance_policy",
     label: "PiCM Maintenance Policy",
-    description: "Inspect, configure or complete an optional maintenance reminder cycle",
+    description: "Inspect reminders and lastCompletedAt, configure cadence, or record a finished pass even without reminders. complete takes only the action.",
     parameters: Type.Object({
       action: StringEnum(["status", "configure", "complete"] as const),
       mode: Type.Optional(StringEnum(["manual", "nudge", "automatic"] as const)),
@@ -91,10 +91,13 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
       const store = settingsStore(ctx.cwd);
       const controller = createMaintenanceController({ store });
       if (params.action === "status") return response(await controller.status());
+      if (params.action === "complete" && Object.keys(params).some(key => key !== "action")) {
+        return response({ ok: false, code: "INVALID_REQUEST", message: "complete takes only the action" });
+      }
       return response(await withFileMutationQueue(join(ctx.cwd, ".picm", "config.json"), async () => {
         if (params.action === "complete") {
           const result = await controller.completeCycle({ signal });
-          return { ok: result.ok, changed: result.changed, committed: result.committed, conflict: result.conflict, code: result.code, warning: result.warning, message: result.message, maintenance: result.maintenance };
+          return { lastCompletedAt: result.lastCompletedAt, ok: result.ok, changed: result.changed, committed: result.committed, conflict: result.conflict, code: result.code, warning: result.warning, message: result.message, maintenance: result.maintenance };
         }
         const calculated = controller.preview({
           mode: params.mode ?? "nudge",

@@ -17,7 +17,7 @@ For eligible discovery, use `picm_list_eligible_paths` with `path` (`.` for the 
 ## Host operations
 
 - Commands: `/picm-new`, `/picm-adopt`, `/picm-maintain`, `/picm-optimize`, and `/picm-help`.
-- Shared `settings` operations use `picm_settings`; shared `maintenance` operations use `picm_maintenance_policy`. Pass the shared guide's action and fields unchanged. Status returns only projected values.
+- Shared `settings` operations use `picm_settings`; shared `maintenance` operations use `picm_maintenance_policy`. Pass the shared guide's action and fields unchanged. Maintenance status shows `lastCompletedAt` separately from the reminder policy. Pass only `action` to `complete`.
 - For useful choices, use `picm_decision` or conversation. A selection isn't modification approval.
 - Maintenance depth comes from command dispatch; interactive Pi offers Strict or Balanced, and non-TUI defaults to Strict. Preserve stored presets.
 

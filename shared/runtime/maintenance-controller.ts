@@ -1,7 +1,7 @@
 import {
   createPolicy,
   isDue,
-  resetPolicy,
+  canonicalNow,
   validatePolicy,
 } from "./maintenance-policy.ts";
 
@@ -22,7 +22,7 @@ function failed(error: unknown): ConfigFailure {
 }
 
 export function createMaintenanceController({ store: configuredStore, now = () => new Date() }: {
-  store?: Pick<ReturnType<typeof createMaintenanceConfigStore>, "read" | "compareAndUpdateMaintenance">;
+  store?: Pick<ReturnType<typeof createMaintenanceConfigStore>, "read" | "recordCompletion">;
   now?: () => Date | string | number;
 } = {}) {
   if (!configuredStore) throw new Error("Maintenance controller requires a config store");
@@ -46,7 +46,8 @@ export function createMaintenanceController({ store: configuredStore, now = () =
     return {
       ok: true,
       exists: result.exists,
-      maintenance: result.maintenance,
+      maintenance: result.maintenance ?? null,
+      lastCompletedAt: result.lastCompletedAt ?? null,
       effectiveMode: result.maintenance?.mode ?? "manual",
     };
   }
@@ -63,15 +64,8 @@ export function createMaintenanceController({ store: configuredStore, now = () =
     const current = await store.read();
     throwIfAborted();
     if (!current.ok) return current;
-    if (!current.maintenance || current.maintenance.mode === "manual") {
-      return { ok: true, changed: false, maintenance: current.maintenance };
-    }
     try {
-      const previous = validatePolicy(current.maintenance);
-      const maintenance = resetPolicy(previous, now());
-      throwIfAborted();
-      const result = await store.compareAndUpdateMaintenance(previous, maintenance, { signal });
-      return result.ok ? { ...result, maintenance: result.conflict ? result.maintenance : maintenance } : result;
+      return await store.recordCompletion(current, canonicalNow(now()), { signal });
     } catch (error) {
       if (errorCode(error) === "CONFIG_OPERATION_CANCELLED") throw error;
       return failed(error);

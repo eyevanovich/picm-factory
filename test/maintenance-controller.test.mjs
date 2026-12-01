@@ -4,16 +4,9 @@ import { createMaintenanceController } from "../shared/runtime/maintenance-contr
 import { createPolicy } from "../shared/runtime/maintenance-policy.ts";
 
 function memoryStore(maintenance, extra = { custom: true }) {
-  let config = maintenance === undefined ? extra : { ...extra, maintenance };
+  const config = maintenance === undefined ? extra : { ...extra, maintenance };
   return {
     async read() { return { ok: true, exists: true, config, maintenance: config.maintenance }; },
-    async compareAndUpdateMaintenance(expected, next) {
-      if (JSON.stringify(config.maintenance) !== JSON.stringify(expected)) {
-        return { ok: true, changed: false, conflict: true, maintenance: config.maintenance };
-      }
-      config = { ...config, maintenance: next };
-      return { ok: true, changed: true, exists: true, config, maintenance: next };
-    },
     current() { return config; },
   };
 }
@@ -53,14 +46,14 @@ test("startup probe handles absent, manual, not-due, nudge, and automatic", asyn
   assert.equal(autoStore.current().maintenance.nextDueAt, "2026-01-02T00:00:00.000Z");
 });
 
-test("explicit cycle completion affects existing scheduled modes but not manual", async () => {
+test("completion passes the observed state and a single timestamp to the store", async () => {
   const scheduledStore = memoryStore(createPolicy({ mode: "nudge", intervalValue: 1, intervalUnit: "weeks", now: "2026-01-01T00:00:00.000Z" }));
   const controller = createMaintenanceController({ store: scheduledStore, now: () => new Date("2026-01-10T00:00:00.000Z") });
-  assert.equal((await controller.completeCycle()).changed, true);
-  assert.equal(scheduledStore.current().maintenance.nextDueAt, "2026-01-17T00:00:00.000Z");
-
-  const manualStore = memoryStore({ mode: "manual" });
-  assert.equal((await createMaintenanceController({ store: manualStore }).completeCycle()).changed, false);
+  scheduledStore.recordCompletion = async (observed, timestamp) => {
+    assert.deepEqual(observed.maintenance, scheduledStore.current().maintenance);
+    assert.equal(timestamp, "2026-01-10T00:00:00.000Z");
+    return { ok: true, changed: true };
+  };
   assert.equal((await controller.completeCycle()).changed, true);
 });
 
