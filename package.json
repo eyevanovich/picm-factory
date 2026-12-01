@@ -1,6 +1,6 @@
 {
   "name": "@eyevanovich/picm-factory",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "PiCM workspace and coding-context tools for Pi and Claude Code.",
   "type": "module",
   "license": "MIT",
