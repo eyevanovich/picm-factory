@@ -241,7 +241,9 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
           if (!ctx.hasUI) return "later";
           ctx.ui.setWidget("picm-maintenance-reminder", [`PiCM maintenance due: ${maintenance.nextDueAt}`]);
           try {
-            const choice = await ctx.ui.select("PiCM maintenance is due", ["Run Now", "Later"]);
+            const choice = await ctx.ui.select("PiCM maintenance is due", ["Run Now", "Dismiss for this session", "Remind me in 1 day", "Remind me in 1 week"]);
+            if (choice === "Remind me in 1 day") return "snooze-day";
+            if (choice === "Remind me in 1 week") return "snooze-week";
             return choice === "Run Now" ? "run-now" : "later";
           } finally {
             ctx.ui.setWidget("picm-maintenance-reminder", undefined);
@@ -255,6 +257,9 @@ export default function picmFactoryExtension(pi: ExtensionAPI) {
     if (result.ok && result.action === "run-now") {
       const selected = await chooseDepth(ctx, "");
       if (selected) dispatch("picm-maintain", selected.args, selected.depth, true);
+    } else if (result.ok && result.snoozedUntil && ctx.hasUI) {
+      ctx.ui.notify(`PiCM reminder snoozed until ${result.snoozedUntil}.`, "info");
+      if (result.warning) ctx.ui.notify(result.warning, "warning");
     } else if (!result.ok && ctx.hasUI) {
       ctx.ui.notify(`PiCM reminder unavailable: ${result.code ?? "configuration error"}`, "warning");
     }

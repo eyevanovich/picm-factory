@@ -126,7 +126,7 @@ test("rejects malformed or outside privacy exclusions", async (t) => {
 test("does not create a config for absent manual policy", async (t) => {
   const { cwd } = await repository(t);
   const store = createMaintenanceConfigStore({ cwd });
-  assert.deepEqual(await store.updateMaintenance(undefined), { ok: true, changed: false, exists: false, maintenance: undefined });
+  assert.deepEqual(await store.updateMaintenance(undefined), { ok: true, changed: false, exists: false, maintenance: undefined, snoozedUntil: undefined });
   await assert.rejects(fs.access(join(cwd, ".picm/config.json")));
 });
 

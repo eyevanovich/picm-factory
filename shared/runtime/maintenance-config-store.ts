@@ -2,7 +2,7 @@ import * as nodeFs from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { codedError, errorCode } from "./errors.ts";
-import type { MaintenancePolicy } from "./maintenance-policy.ts";
+import type { MaintenancePolicy, ScheduledMaintenancePolicy } from "./maintenance-policy.ts";
 import type { StoredPrivacyPolicy } from "./privacy-policy.ts";
 import { randomUUID } from "node:crypto";
 import { relative, resolve, join } from "node:path";
@@ -13,7 +13,7 @@ import {
   validateStoredPrivacyPolicy,
 } from "./privacy-policy.ts";
 
-type ConfigFields = { maintenance?: MaintenancePolicy; privacy?: StoredPrivacyPolicy; lastCompletedAt?: string };
+type ConfigFields = { maintenance?: MaintenancePolicy; privacy?: StoredPrivacyPolicy; lastCompletedAt?: string; snoozedUntil?: string };
 type MutationDetails = ConfigFields & {
   changed?: boolean;
   committed?: boolean;
@@ -167,14 +167,16 @@ export function createMaintenanceConfigStore({
       let maintenance;
       let privacy;
       let lastCompletedAt;
+      let snoozedUntil;
       try {
+        if (Object.hasOwn(config, "snoozedUntil")) snoozedUntil = canonicalTimestamp(config.snoozedUntil, "snoozedUntil");
         if (Object.hasOwn(config, "lastCompletedAt")) lastCompletedAt = canonicalTimestamp(config.lastCompletedAt, "lastCompletedAt");
         if (Object.hasOwn(config, "maintenance")) maintenance = validatePolicy(config.maintenance);
         if (Object.hasOwn(config, "privacy")) privacy = validateStoredPrivacyPolicy(config.privacy, cwd);
       } catch (error) {
         return errorDecision(errorCode(error) ?? "INVALID_CONFIG", messageOf(error));
       }
-      return { ok: true, exists: true, config, maintenance, privacy, lastCompletedAt, mode: fileDecision.stat.mode, sourceText: text };
+      return { ok: true, exists: true, config, maintenance, privacy, lastCompletedAt, snoozedUntil, mode: fileDecision.stat.mode, sourceText: text };
     } catch (error) {
       return errorDecision(
         error instanceof SyntaxError ? "CONFIG_INVALID_JSON" : "CONFIG_READ_FAILED",
@@ -388,7 +390,7 @@ export function createMaintenanceConfigStore({
     } catch (error) {
       return errorDecision(errorCode(error) ?? "INVALID_POLICY", messageOf(error));
     }
-    return mutateConfig({ maintenance: validMaintenance });
+    return mutateConfig({ maintenance: validMaintenance, snoozedUntil: undefined });
   }
 
   async function compareAndUpdateMaintenance(expectedMaintenance: unknown, maintenance: unknown, { signal }: MutationOptions = {}) {
@@ -400,7 +402,7 @@ export function createMaintenanceConfigStore({
     } catch (error) {
       return errorDecision(errorCode(error) ?? "INVALID_POLICY", messageOf(error));
     }
-    return mutateConfig({ maintenance: validMaintenance }, {
+    return mutateConfig({ maintenance: validMaintenance, snoozedUntil: undefined }, {
       expected: { maintenance: validExpected },
       conflictCode: "MAINTENANCE_POLICY_CONFLICT",
       conflictMessage: "maintenance policy changed before the conditional update",
@@ -408,10 +410,18 @@ export function createMaintenanceConfigStore({
     });
   }
 
+  function snoozeReminder(maintenance: ScheduledMaintenancePolicy, expectedUntil: string | undefined, until: string) {
+    return mutateConfig({ snoozedUntil: canonicalTimestamp(until, "snoozedUntil") }, {
+      expected: { maintenance, snoozedUntil: expectedUntil },
+      conflictCode: "REMINDER_SNOOZE_CONFLICT",
+      conflictMessage: "the reminder changed while the offer was open",
+    });
+  }
+
   async function recordCompletion(current: ConfigFields, completedAt: string, { signal }: MutationOptions = {}) {
     const lastCompletedAt = canonicalTimestamp(completedAt, "lastCompletedAt");
     const maintenance = current.maintenance && resetPolicy(current.maintenance, lastCompletedAt);
-    return mutateConfig({ maintenance, lastCompletedAt }, {
+    return mutateConfig({ maintenance, lastCompletedAt, snoozedUntil: undefined }, {
       expected: { maintenance: current.maintenance, lastCompletedAt: current.lastCompletedAt },
       conflictCode: "MAINTENANCE_COMPLETION_CONFLICT",
       conflictMessage: "maintenance policy or completion time changed before recording the pass",
@@ -474,6 +484,7 @@ export function createMaintenanceConfigStore({
     readSettings,
     updateMaintenance,
     recordCompletion,
+    snoozeReminder,
     compareAndUpdateMaintenance,
     compareAndUpdatePrivacyExclusions,
   };

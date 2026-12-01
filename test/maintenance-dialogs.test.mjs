@@ -1,19 +1,76 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { createMaintenanceConfigStore } from "../shared/runtime/maintenance-config-store.ts";
+import { createMaintenanceController } from "../shared/runtime/maintenance-controller.ts";
 import { fixture, harness, oldDue } from "./helpers/maintenance-extension-harness.mjs";
 
-test("due reminder offers Later without changing cadence", async (t) => {
+test("session-only dismissal does not change cadence", async (t) => {
   const cwd = fixture(t, oldDue("nudge"));
-  const h = harness({ selectResult: "Later" });
+  const h = harness({ selectResult: "Dismiss for this session" });
   const before = readFileSync(join(cwd, ".picm/config.json"), "utf8");
   await h.handlers.get("session_start")({}, h.context(cwd));
-  assert.deepEqual(h.selections[0], { title: "PiCM maintenance is due", items: ["Run Now", "Later"] });
+  assert.deepEqual(h.selections[0], { title: "PiCM maintenance is due", items: ["Run Now", "Dismiss for this session", "Remind me in 1 day", "Remind me in 1 week"] });
   assert.equal(h.sent.length, 0);
   assert.equal(h.widgets.has("picm-maintenance-reminder"), false);
   assert.equal(readFileSync(join(cwd, ".picm/config.json"), "utf8"), before);
+});
+
+for (const [choice, days, mode] of [["Remind me in 1 day", 1, "automatic"], ["Remind me in 1 week", 7, "nudge"]]) {
+  test(`${choice} survives restart; manual completion restarts the regular interval`, async (t) => {
+    const maintenance = oldDue(mode);
+    const cwd = fixture(t, maintenance);
+    const file = join(cwd, ".picm/config.json");
+    const initial = { maintenance, lastCompletedAt: maintenance.lastCycleAt, privacy: { excludedPaths: ["private"] }, custom: "keep" };
+    writeFileSync(file, JSON.stringify(initial));
+    const h = harness({ selectResult: choice });
+    const before = Date.now();
+    await h.handlers.get("session_start")({}, h.context(cwd));
+    const after = Date.now();
+    assert.equal(h.sent.length, 0);
+    const { snoozedUntil, ...unchanged } = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(unchanged, initial);
+    const selectedAt = Date.parse(snoozedUntil) - days * 86_400_000;
+    assert.ok(before <= selectedAt && selectedAt <= after);
+
+    const fresh = harness();
+    await fresh.handlers.get("session_start")({}, fresh.context(cwd));
+    assert.deepEqual(fresh.selections, []);
+    const at = (timestamp) => createMaintenanceController({ store: createMaintenanceConfigStore({ cwd }), now: () => timestamp });
+    const expiry = Date.parse(snoozedUntil);
+    assert.equal((await at(expiry - 1).startupProbe({ mode: "tui" })).reason, "snoozed");
+    assert.equal((await at(expiry).startupProbe({ mode: "tui" })).action, "due");
+
+    await fresh.commands.get("picm-maintain").handler("balanced", fresh.context(cwd));
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).snoozedUntil, snoozedUntil);
+    const completed = (await fresh.tool.execute("complete", { action: "complete" }, undefined, undefined, fresh.context(cwd))).details;
+    assert.equal(completed.committed, true);
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(saved.snoozedUntil, undefined);
+    assert.equal(saved.lastCompletedAt, completed.lastCompletedAt);
+    assert.equal(saved.maintenance.lastCycleAt, saved.lastCompletedAt);
+    assert.deepEqual(saved.maintenance.interval, maintenance.interval);
+    const due = Date.parse(saved.lastCompletedAt) + 86_400_000;
+    assert.equal((await at(due - 1).startupProbe({ mode: "tui" })).reason, "not-due");
+    assert.equal((await at(due).startupProbe({ mode: "tui" })).action, "due");
+  });
+}
+
+test("a snooze selection cannot overwrite a newer snooze from another session", async (t) => {
+  const cwd = fixture(t, oldDue("nudge"));
+  const file = join(cwd, ".picm/config.json");
+  let saved;
+  const first = harness({ selectHandler: async () => {
+    const second = harness({ selectResult: "Remind me in 1 week" });
+    await second.handlers.get("session_start")({}, second.context(cwd));
+    saved = readFileSync(file, "utf8");
+    return "Remind me in 1 day";
+  } });
+  await first.handlers.get("session_start")({}, first.context(cwd));
+  assert.match(first.notifications.at(-1).message, /REMINDER_SNOOZE_CONFLICT/);
+  assert.equal(readFileSync(file, "utf8"), saved);
 });
 
 test("Run Now sends an ordinary maintenance request and does not reset cadence", async (t) => {
@@ -63,7 +120,7 @@ test("Run Now honors Balanced depth and a dismissed depth leaves cadence due", a
 
 test("reload does not re-offer a dismissed reminder in the same session", async (t) => {
   const cwd = fixture(t, oldDue("nudge"));
-  const h = harness({ selectResult: "Later" });
+  const h = harness({ selectResult: "Dismiss for this session" });
   const ctx = h.context(cwd);
   await h.handlers.get("session_start")({ reason: "startup" }, ctx);
   await h.handlers.get("session_shutdown")({ reason: "reload" }, ctx);

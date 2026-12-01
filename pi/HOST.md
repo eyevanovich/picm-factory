@@ -23,6 +23,6 @@ For eligible discovery, use `picm_list_eligible_paths` with `path` (`.` for the 
 
 Pi loads root/nested `AGENTS.md`. Route to local `CONTEXT.md` through visible instruction files; don't duplicate their contents. Preserve existing `.pi/` settings.
 
-Pi's optional due reminder offers Run Now or Later in an eligible interactive session. It never starts edits or clears an unfinished pass.
+Pi's optional due reminder can be dismissed for this session or snoozed for a day or week across sessions. It never starts edits or clears an unfinished pass.
 
 For help/setup only, the release-managed project-local install example is `pi install -l npm:@eyevanovich/picm-factory@0.6.1`. For a checkout, use `pi install -l /path/to/picm-factory` at the repository root.

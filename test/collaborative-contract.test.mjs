@@ -30,7 +30,7 @@ test("all modification prompts enter the shared contract before the selected met
 
 test("help explains optional settings and non-autonomous reminders without inspecting", () => {
   const help = read(`${references}/help-guide.md`);
-  for (const signal of ["Settings and reminders", "`settings`", "`maintenance`", "Run Now", "Later", "unfinished requested repair", "one concrete example"]) {
+  for (const signal of ["Settings and reminders", "`settings`", "`maintenance`", "Run Now", "Dismiss for this session", "unfinished requested repair", "one concrete example"]) {
     assert.ok(help.includes(signal), `help missing ${signal}`);
   }
   assert.match(help, /without inspecting or editing/);
