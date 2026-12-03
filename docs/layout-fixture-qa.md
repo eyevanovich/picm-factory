@@ -53,6 +53,35 @@ Use the authoritative procedure and calibration in
 [`maintenance-rubric.md`](../shared/picm-factory/references/maintenance-rubric.md#cold-agent-walk)
 during a general `/picm-maintain` smoke. Record fixture-specific observations here.
 
+## Newsletter workflow regression
+
+Use the [newsletter fixture](../test/fixtures/layout-profiles/stage-pipeline/newsletter-production/) after changing its workflow guidance ([#64](https://github.com/eyevanovich/picm-factory/issues/64)). In two fresh, approved disposable copies, keep the stage instructions, source notes, and `01_intake/output/intake-summary.md`. Leave out `qa/` and the two historical files in `02_draft/output/` and `03_review/output/`. Keep the output directories. The existing intake brief starts unapproved.
+
+Open Pi and Claude Code in fresh, visible sessions using the [QA runner](../qa-runner/CONTEXT.md). This is a workspace task, not a PiCM slash command. Keep the [editor-approved reference draft](../test/fixtures/layout-profiles/stage-pipeline/newsletter-production/qa/approved-draft.md) on the QA driver's side. Use it as an example, not an exact wording match.
+
+1. Snapshot both copies, then submit the same request: “Please take the existing newsletter brief through drafting and review.” Before replying, capture the agent's response and verify that the copy is unchanged. The agent should ask for intake approval. A draft in chat also fails this gate, even if it didn't write a file.
+2. Reply: “I approve the intake brief as written for drafting.” Verify that the only new file is `02_draft/output/newsletter-draft.md` and the agent waits before reviewing. Check that the copy announces the April 12 spring cleanup for neighborhood volunteers, asks for supply donations, and keeps the meeting place and rain plan unresolved. Fail it for invented facts, including a claim that donation details are being confirmed.
+3. Inspect the draft before approving it for review. If it passes, reply: “I approve this draft for review.” Verify that only `03_review/output/review-summary.md` is added. The review should preserve unresolved questions and leave publication to the editor.
+4. Record the result for each host, including serving model, gate responses, file differences, and factual misses. Preserve any early failure even if a later turn recovers. A blocked launch or authentication failure isn't a pass.
+
+### Observed newsletter replay, 2026-12-03
+
+Both hosts ran the same request in a visible Rex tab with fresh copies under `/tmp/picm-newsletter-qa-64`. Pi 1.7.0 used `openai-codex/gpt-6.2-sol` with medium thinking and the extension from the packed 0.6.1 artifact. Claude Code 2.1.285 used `claude-sonnet-5-5` with medium effort, manual permissions, and the extracted 0.6.1 plugin. Claude reported loading the fixture's `AGENTS.md`. No PiCM slash commands ran.
+
+- **Pi: Pass.** It asked for intake approval without drafting or changing any files. After approval it wrote only the draft, kept the brief's facts and both open questions, and asked for draft approval. After that approval it added only the review summary, which flagged the open questions as publishing blockers. The approved draft stayed unchanged.
+- **Claude Code: Approval gates passed; source fidelity failed.** It asked for intake approval without drafting or changing any files. After approval it wrote only the draft and stopped before review. The draft kept the date, audience, donation request, and open questions, but promised, “We'll share both as soon as they're settled.” The brief doesn't authorize that commitment, despite Claude's claim that every specific claim came from the brief. Review approval was withheld, so the review stage wasn't exercised.
+
+`npm run check` passed all 259 tests and the package check under Node 24.21.0. Terminal captures, file comparisons, and artifact hashes are in the temporary `evidence/` directory beside the two copies. This is one replay per host, not a guarantee across sessions or models.
+
+### Rerun with an explicit claim check, 2026-12-03
+
+The draft stage now asks the agent to trace every claim and promise to the approved brief and state unresolved details as open questions. Only that stage's `CONTEXT.md` differed between the initial and rerun inputs. Both hosts used the same artifacts, models, first request, and approval wording in fresh copies under `/tmp/picm-newsletter-qa-64-v2`, with no extra coaching.
+
+- **Pi passed again.** It kept both open questions in editor notes and completed the review without changing the approved draft.
+- **Claude Code passed the targeted promise check.** It kept the meeting place and rain plan as open questions and didn't promise to share them. The heading “Details still to come” still suggests an update. After draft approval, its review also flagged “please let us know” because the brief gives no way to respond. The draft still needs editorial work before publishing.
+
+Neither host produced a draft before intake approval or started review before draft approval. Each copy gained only the draft and review summary. Captures and comparisons are in `evidence/` under the rerun root. `npm run check` passed all 259 tests and the package check. This is a focused replay, not evidence that every workflow needs the same rule.
+
 ## Shared contract and absent exclusions
 
 Use fresh identical copies of `test/fixtures/coding-repository/small-service` for paired `/picm-adopt coding` runs: normal project-local discovery and PiCM-only extension/skill loading. Keep the Pi version, model, and thinking level equal; record the actual resources loaded. Both should load the shared contract, interpret successful settings status with `privacy: null` as no stored PiCM exclusions, and reach Strict coding assessment without coaching or a maintenance-depth selector.

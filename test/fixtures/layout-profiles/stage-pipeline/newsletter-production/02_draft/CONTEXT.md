@@ -10,9 +10,8 @@ Turn approved intake notes into a first-pass newsletter draft. Do not approve or
 | Working artifact | `../01_intake/output/intake-summary.md` | Use as the approved brief and fact source for this run. |
 
 ## Process
-1. Draft the newsletter from approved intake facts only.
-2. Preserve uncertainty markers instead of inventing missing facts.
-3. Keep editor questions inline or in a final notes section.
+1. Check for explicit editor approval of this run's intake summary. If it's missing, ask the editor and stop before drafting, including in chat.
+2. Draft from the approved intake facts only. Keep unresolved questions visible inline or in editor notes.
 
 ## Outputs
 | Path | Purpose | Downstream consumer |
@@ -20,10 +19,10 @@ Turn approved intake notes into a first-pass newsletter draft. Do not approve or
 | `output/newsletter-draft.md` | Reviewable first-pass newsletter copy. | `../03_review/CONTEXT.md` after human review. |
 
 ## Verify
-- Check that every specific claim is present in the approved intake summary.
-- Confirm unresolved questions remain visible.
+- Before handing off the draft, trace each factual claim and promise to the approved intake summary. Remove anything the brief doesn't support.
+- State unresolved details as open questions, not as promises of future action.
 
 ## Handoff / review gate
-- Human review: inspect/edit `output/newsletter-draft.md` before final review.
+- Human review: present `output/newsletter-draft.md` to the editor and wait for explicit approval before starting final review.
 - Next stage/role: `../03_review/` reviews the approved draft.
 - Open questions or risks: do not hide uncertain facts in polished copy.
