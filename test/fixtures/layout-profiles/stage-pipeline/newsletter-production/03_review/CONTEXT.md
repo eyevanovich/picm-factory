@@ -7,12 +7,12 @@ Check the approved draft for clarity, unsupported claims, and missing handoff no
 | Kind | Path | Use |
 | --- | --- | --- |
 | Stable reference | `../shared-reference/editorial-standards.md` | Use as the quality and safety bar. |
-| Working artifact | `../02_draft/output/newsletter-draft.md` | Review as the current draft for this run. |
+| Working artifact | `../02_draft/output/newsletter-draft.md` | Review after the editor approves it for this run. |
 | Working artifact | `../01_intake/output/intake-summary.md` | Trace claims and unresolved questions back to the approved brief. |
 
 ## Process
-1. Compare the draft to the intake summary and editorial standards.
-2. Identify unsupported claims, unclear sections, and unresolved questions.
+1. If the editor hasn't explicitly approved the draft, ask and wait before reviewing.
+2. Compare the draft to the intake summary and editorial standards. Flag unsupported claims, unclear sections, and unresolved questions.
 3. Return review notes rather than final publishing approval.
 
 ## Outputs
