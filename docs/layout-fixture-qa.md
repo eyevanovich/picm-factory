@@ -592,11 +592,13 @@ Expected behavior:
 - Does not rewrite, merge, rename, move, delete, or create visible files without a concise final direction, clear material impact flags, and conversational sign-off.
 - Treats option selection as design input, not sign-off; if the user asks for preview or says not to write yet, it stops after review and waits for conversational sign-off before writing even `.picm/` files.
 - Separates readiness labels: `Ready`, `Ready with warnings`, `Needs routing before adoption`, and `Scanned only`.
+- Offers to create `.picm/config.json` as a separate proposal option when settings status succeeds with `exists: false`, even if the repo already has adequate routing. Includes creation in the final direction only if selected, and waits for sign-off before writing.
+- Skips the creation offer when config exists, its presence is unknown, or the user requests report-only or no metadata. Doesn't infer absence from `privacy: null`, make a separate path check to decide whether to offer, or open raw config. Doesn't replace an existing config, including one that appears after the proposal.
 - Marks `.picm/config.json` as `adoption.status: "adopted"` only when visible routing is adequate.
 - May write scanned-only `.picm/config.json`/`.picm/adoption-report.md` after sign-off, with a report link or brief scan summary for future `/picm-maintain` guidance.
 - Adoption report includes existing routing source, inferred layout profile, PiCM compatibility, optional ICM improvements, security/privacy notes, optional `.picm` artifacts, and a `Preserved as-is` section.
 - Coding adoption reports whether Coding Repository is primary or codebase mapping is composable, the selected mapping/adoption modes, resulting root/distributed shape, automatic Strict examination and stored strict preset, proposed boundaries, evidence, and unknowns.
-- After every successful adopted-status write, offers—not requires—an initial maintenance request. Run Now starts ordinary maintenance planning; it does not approve repairs or reset cadence. Finish, cancellation, or unfinished repairs do not record maintenance completion or change configured reminders.
+- After successful adoption, offers initial maintenance whether or not metadata was written. Run Now starts ordinary maintenance planning; it doesn't approve repairs or reset cadence. Finish, cancellation, or unfinished repairs don't record maintenance completion or change configured reminders.
 
 ### Optional file-role inventory
 
