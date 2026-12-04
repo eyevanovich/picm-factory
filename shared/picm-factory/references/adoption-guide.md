@@ -79,6 +79,10 @@ Recommend concise root routing, local contracts, stable-reference/working-artifa
 
 ## Optional detail and metadata
 
+After coding or workflow adoption inspection, offer to create a minimal `.picm/config.json` as a separate item in the proposal, even if there are no other changes to propose. Offer it only when the host's `settings` `status` succeeds with `exists: false`. `privacy: null` only means no exclusions are stored. Use the status result without a separate path check or config read. Skip the offer for report-only requests or when the user has ruled out metadata.
+
+If the user chooses it, include creation in the final direction and wait for sign-off. Use a create-only operation so a config that appears after the proposal isn't overwritten.
+
 Use [coding detail](coding-adoption-guide.md) only for optional mapping, curation, impact/status, metadata, or template elaboration. It adds no required onboarding inspection.
 
 Optional metadata is `.picm/config.json` and `.picm/adoption-report.md`: retain only useful profile/routing/path hints, readiness/status, mapping, cadence, and normalized privacy exclusions. Preserve unrelated fields; use [settings guidance](settings-guide.md) before privacy/cadence changes. Neither metadata nor cadence is required for adoption.
